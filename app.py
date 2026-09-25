@@ -1,5 +1,6 @@
 import streamlit as st
 
+
 # =========================================================
 # PAGE
 # =========================================================
@@ -31,21 +32,18 @@ for message in st.session_state.messages:
 
 question = st.chat_input("Ask me anything...")
 
-if question:
 
-    st.session_state.messages.append(
-        {"role": "user", "content": question}
-    )
+# =========================================================
+# RESPONSE FUNCTION
+# =========================================================
 
-    with st.chat_message("user"):
-        st.markdown(question)
+def get_reply(question):
 
     q = question.lower().strip()
 
-
-    # =========================================================
+    # =====================================================
     # 🤖 CAMPUSMATE AI PROJECT EXPLANATION
-    # =========================================================
+    # =====================================================
 
     if (
         "explain campusmate ai project" in q
@@ -58,7 +56,7 @@ if question:
         or "how does campusmate work" in q
         or "campusmate project explanation" in q
     ):
-        reply = """
+        return """
 ## 🤖 CampusMate AI — College Assistant & Study Buddy
 
 **CampusMate AI** is a Python and Streamlit-based college assistant
@@ -114,6 +112,7 @@ selects an appropriate response from its knowledge base.
 The application is deployed using **Streamlit Community Cloud**.
 
 🌐 **Live Demo:**
+
 https://campusmatee.streamlit.app
 
 ### 👨‍💻 Developer
@@ -129,9 +128,9 @@ and problem-solving.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 🤖 CAMPUSMATE PROJECT
-    # =========================================================
+    # =====================================================
 
     elif (
         "campusmate project" in q
@@ -141,7 +140,7 @@ and problem-solving.
         or "who made campusmate" in q
         or "creator of campusmate" in q
     ):
-        reply = """
+        return """
 ### 🤖 CampusMate AI Project
 
 **CampusMate AI** was created by **Syed Sufiyaan**.
@@ -170,13 +169,14 @@ The chatbot uses programmed question-matching and intent patterns
 to provide suitable responses.
 
 🌐 **Live Demo:**
+
 https://campusmatee.streamlit.app
 """
 
 
-    # =========================================================
+    # =====================================================
     # 🤖 GENERAL CAMPUSMATE
-    # =========================================================
+    # =====================================================
 
     elif (
         "what is campusmate" in q
@@ -188,7 +188,7 @@ https://campusmatee.streamlit.app
         or "explain campusmate" in q
         or "about campusmate" in q
     ):
-        reply = """
+        return """
 ### 🤖 CampusMate AI
 
 **CampusMate AI** is a College Assistant and Study Buddy created
@@ -211,13 +211,14 @@ It can provide information about:
 CampusMate AI is built using **Python and Streamlit**.
 
 🌐 **Live Demo:**
+
 https://campusmatee.streamlit.app
 """
 
 
-    # =========================================================
+    # =====================================================
     # 👤 SUFIYAAN
-    # =========================================================
+    # =====================================================
 
     elif (
         "who is sufiyaan" in q
@@ -228,7 +229,7 @@ https://campusmatee.streamlit.app
         or "about sufiyaan" in q
         or "about sufi" in q
     ):
-        reply = """
+        return """
 ### 👨‍💻 Syed Sufiyaan
 
 **Syed Sufiyaan** is a Computer Science Diploma student at
@@ -252,9 +253,9 @@ building practical projects.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 👨‍💻 SUFIYAAN SKILLS
-    # =========================================================
+    # =====================================================
 
     elif (
         "sufiyaan skills" in q
@@ -263,7 +264,7 @@ building practical projects.
         or "sufi skills" in q
         or "skills of sufiyaan" in q
     ):
-        reply = """
+        return """
 ### 🛠 Sufiyaan's Skills
 
 - 🐍 Python
@@ -278,9 +279,9 @@ building practical projects.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 🎵 LYRICS PROJECT
-    # =========================================================
+    # =====================================================
 
     elif (
         "lyrics project" in q
@@ -290,7 +291,7 @@ building practical projects.
         or "lyrics animation" in q
         or "lyrics project explain" in q
     ):
-        reply = """
+        return """
 ### 🎵 Audio-Synchronized Lyrics Animation
 
 This is a Python project that plays an MP3 audio file while
@@ -310,9 +311,9 @@ synchronized with the audio.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 👋 GREETINGS
-    # =========================================================
+    # =====================================================
 
     elif q in [
         "hello",
@@ -324,28 +325,24 @@ synchronized with the audio.
         "hi campusmate",
         "hey campusmate"
     ]:
-        reply = "👋 Hello! I am CampusMate AI. How can I help you today?"
-
+        return "👋 Hello! I am CampusMate AI. How can I help you today?"
 
     elif "how are you" in q:
-        reply = "😊 I'm doing great! Thanks for asking."
-
+        return "😊 I'm doing great! Thanks for asking."
 
     elif "who are you" in q:
-        reply = "🤖 I am CampusMate AI, your College Assistant and Study Buddy."
-
+        return "🤖 I am CampusMate AI, your College Assistant and Study Buddy."
 
     elif "thank" in q:
-        reply = "😊 You're welcome!"
-
+        return "😊 You're welcome!"
 
     elif q in ["bye", "goodbye", "see you"]:
-        reply = "👋 Goodbye! Have a nice day."
+        return "👋 Goodbye! Have a nice day."
 
 
-    # =========================================================
+    # =====================================================
     # 🎓 COLLEGE
-    # =========================================================
+    # =====================================================
 
     elif (
         "college timing" in q
@@ -354,40 +351,33 @@ synchronized with the audio.
         or "what time does college start" in q
         or "when does college start" in q
     ):
-        reply = "🏫 College timings are 9:00 AM to 4:00 PM."
-
+        return "🏫 College timings are 9:00 AM to 4:00 PM."
 
     elif "library" in q:
-        reply = "📚 Library timings are 8:00 AM to 6:00 PM."
-
+        return "📚 Library timings are 8:00 AM to 6:00 PM."
 
     elif "attendance" in q:
-        reply = "✅ Students should maintain at least 75% attendance."
-
+        return "✅ Students should maintain at least 75% attendance."
 
     elif "placement" in q:
-        reply = "💼 The Placement Cell conducts internships and campus recruitment."
-
+        return "💼 The Placement Cell conducts internships and campus recruitment."
 
     elif "principal" in q:
-        reply = "👨‍🏫 The Principal is Dr. XYZ."
-
+        return "👨‍🏫 The Principal is Dr. XYZ."
 
     elif "fee" in q or "fees" in q:
-        reply = "💰 Please contact the Accounts Office for the latest fee details."
-
+        return "💰 Please contact the Accounts Office for the latest fee details."
 
     elif "canteen" in q:
-        reply = "🍔 Canteen timings are 8:30 AM to 5:00 PM."
-
+        return "🍔 Canteen timings are 8:30 AM to 5:00 PM."
 
     elif "holiday" in q:
-        reply = "📅 Holiday information is announced by the college."
+        return "📅 Holiday information is announced by the college."
 
 
-    # =========================================================
-    # 📚 ARTIFICIAL INTELLIGENCE
-    # =========================================================
+    # =====================================================
+    # 🤖 ARTIFICIAL INTELLIGENCE
+    # =====================================================
 
     elif (
         "artificial intelligence" in q
@@ -395,18 +385,15 @@ synchronized with the audio.
     ):
 
         # AI EXAMPLES / APPLICATIONS
-
         if any(word in q for word in [
             "example",
             "examples",
             "used",
             "uses",
             "application",
-            "applications",
-            "where is ai used",
-            "where do we use ai"
+            "applications"
         ]):
-            reply = """
+            return """
 ### 🤖 Applications of Artificial Intelligence
 
 AI is used in many areas, such as:
@@ -428,7 +415,6 @@ content to users.
 
 
         # AI IMPORTANCE / BENEFITS
-
         elif any(word in q for word in [
             "why",
             "important",
@@ -438,7 +424,7 @@ content to users.
             "advantage",
             "advantages"
         ]):
-            reply = """
+            return """
 ### 🤖 Importance of Artificial Intelligence
 
 AI is important because it helps computer systems perform tasks
@@ -459,14 +445,13 @@ and many other fields.
 
 
         # AI VS ML
-
         elif any(word in q for word in [
             "difference",
             "different",
             "compare",
             "comparison"
         ]):
-            reply = """
+            return """
 ### 🤖 AI vs Machine Learning
 
 **Artificial Intelligence (AI)** is the broader field of creating
@@ -483,10 +468,9 @@ patterns from data.
 """
 
 
-        # AI DEFINITION / EXPLANATION
-
+        # AI DEFINITION
         else:
-            reply = """
+            return """
 ### 🤖 Artificial Intelligence
 
 **Artificial Intelligence (AI)** is a branch of Computer Science
@@ -514,9 +498,9 @@ human intelligence.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 📚 MACHINE LEARNING
-    # =========================================================
+    # =====================================================
 
     elif (
         "machine learning" in q
@@ -533,7 +517,7 @@ human intelligence.
             "application",
             "applications"
         ]):
-            reply = """
+            return """
 ### 📚 Machine Learning Applications
 
 Machine Learning is used in:
@@ -547,14 +531,13 @@ Machine Learning is used in:
 - 📈 Prediction systems
 """
 
-
         elif any(word in q for word in [
             "difference",
             "different",
             "compare",
             "comparison"
         ]):
-            reply = """
+            return """
 ### 📚 AI vs Machine Learning
 
 **Artificial Intelligence (AI)** is the broader concept of making
@@ -570,7 +553,6 @@ patterns from data.
 **ML = Technique used within AI**
 """
 
-
         elif any(word in q for word in [
             "why",
             "important",
@@ -580,7 +562,7 @@ patterns from data.
             "advantage",
             "advantages"
         ]):
-            reply = """
+            return """
 ### 📚 Benefits of Machine Learning
 
 - 📊 Finds patterns in large datasets
@@ -590,9 +572,8 @@ patterns from data.
 - ⏱️ Reduces manual work
 """
 
-
         else:
-            reply = """
+            return """
 ### 📚 Machine Learning
 
 Machine Learning is a branch of Artificial Intelligence in which
@@ -610,9 +591,9 @@ Machine Learning allows computers to learn from data.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 🧠 DEEP LEARNING
-    # =========================================================
+    # =====================================================
 
     elif "deep learning" in q:
 
@@ -622,7 +603,7 @@ Machine Learning allows computers to learn from data.
             "compare",
             "comparison"
         ]):
-            reply = """
+            return """
 ### 🧠 Machine Learning vs Deep Learning
 
 **Machine Learning** uses algorithms to learn patterns from data.
@@ -635,7 +616,6 @@ multi-layer neural networks.
 AI → Machine Learning → Deep Learning
 """
 
-
         elif any(word in q for word in [
             "example",
             "examples",
@@ -644,7 +624,7 @@ AI → Machine Learning → Deep Learning
             "application",
             "applications"
         ]):
-            reply = """
+            return """
 ### 🧠 Deep Learning Applications
 
 Deep Learning is commonly used in:
@@ -657,9 +637,8 @@ Deep Learning is commonly used in:
 - 🎮 Game AI
 """
 
-
         else:
-            reply = """
+            return """
 ### 🧠 Deep Learning
 
 Deep Learning is a subset of Machine Learning that uses neural
@@ -675,9 +654,9 @@ amounts of data.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 🐍 PYTHON
-    # =========================================================
+    # =====================================================
 
     elif "python" in q:
 
@@ -691,7 +670,7 @@ amounts of data.
             "advantages",
             "popular"
         ]):
-            reply = """
+            return """
 ### 🐍 Why is Python Popular?
 
 Python is popular because:
@@ -705,7 +684,6 @@ Python is popular because:
 - 📚 Has many libraries
 """
 
-
         elif any(word in q for word in [
             "example",
             "examples",
@@ -714,7 +692,7 @@ Python is popular because:
             "application",
             "applications"
         ]):
-            reply = """
+            return """
 ### 🐍 Python Applications
 
 Python is used for:
@@ -728,9 +706,8 @@ Python is used for:
 - 📝 Scripting
 """
 
-
         else:
-            reply = """
+            return """
 ### 🐍 Python
 
 Python is a high-level, general-purpose programming language known
@@ -751,9 +728,9 @@ to build many different types of applications.
 """
 
 
-    # =========================================================
+    # =====================================================
     # ☕ JAVA
-    # =========================================================
+    # =====================================================
 
     elif "java" in q:
 
@@ -766,7 +743,7 @@ to build many different types of applications.
             "advantage",
             "advantages"
         ]):
-            reply = """
+            return """
 ### ☕ Advantages of Java
 
 - 🔄 Platform independent
@@ -777,7 +754,6 @@ to build many different types of applications.
 - 🏢 Widely used in enterprise applications
 """
 
-
         elif any(word in q for word in [
             "example",
             "examples",
@@ -786,7 +762,7 @@ to build many different types of applications.
             "application",
             "applications"
         ]):
-            reply = """
+            return """
 ### ☕ Java Applications
 
 Java is commonly used for:
@@ -798,9 +774,8 @@ Java is commonly used for:
 - ☁️ Backend systems
 """
 
-
         else:
-            reply = """
+            return """
 ### ☕ Java
 
 Java is a high-level, object-oriented programming language.
@@ -816,9 +791,9 @@ One of Java's important features is platform independence.
 """
 
 
-    # =========================================================
+    # =====================================================
     # 🗄 SQL
-    # =========================================================
+    # =====================================================
 
     elif "sql" in q:
 
@@ -828,7 +803,7 @@ One of Java's important features is platform independence.
             "query",
             "queries"
         ]):
-            reply = """
+            return """
 ### 🗄️ SQL Example
 
 SQL can be used to retrieve data from a database.
