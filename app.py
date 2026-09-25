@@ -13,6 +13,8 @@ st.set_page_config(
 st.title("🤖 CampusMate AI")
 st.subheader("🎓 College Assistant & 📚 Study Buddy")
 
+st.caption("Built with ❤️ by Syed Sufiyaan")
+
 
 # =========================================================
 # CHAT HISTORY
