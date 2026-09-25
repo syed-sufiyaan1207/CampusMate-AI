@@ -354,20 +354,44 @@ Machine Learning is a branch of AI in which computers learn patterns
 from data without being explicitly programmed for every task.
 """
 
-    elif (
-        "artificial intelligence" in q
-        or q == "ai"
-        or "what is ai" in q
-    ):
-        reply = """
+  elif (
+    "artificial intelligence" in q
+    or "ai" in q.split()
+    or "what is ai" in q
+    or "what ai is" in q
+    or "what does ai mean" in q
+    or "what is the meaning of ai" in q
+    or "define ai" in q
+    or "define artificial intelligence" in q
+    or "explain ai" in q
+    or "explain what ai is" in q
+    or "tell me about ai" in q
+):
+    reply = """
 ### 🤖 Artificial Intelligence
 
-Artificial Intelligence (AI) is a branch of computer science that
-enables machines to perform tasks that normally require human
-intelligence, such as learning, reasoning, problem solving and
-decision making.
-"""
+**Artificial Intelligence (AI)** is a branch of Computer Science that
+enables machines and computer systems to perform tasks that normally
+require human intelligence.
 
+AI systems can perform tasks such as:
+
+- 🧠 Learning
+- 🔍 Reasoning
+- 🧩 Problem solving
+- 🗣️ Understanding language
+- 👁️ Recognizing images
+- 📊 Making decisions
+
+### Example
+
+Virtual assistants, recommendation systems, facial recognition and
+chatbots are common applications of Artificial Intelligence.
+
+**In simple words:**  
+AI makes computers capable of performing tasks that normally require
+human intelligence.
+"""
     elif "python" in q:
         reply = """
 ### 🐍 Python
