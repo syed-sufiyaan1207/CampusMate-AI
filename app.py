@@ -1,3 +1,4 @@
+import time 
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -338,9 +339,17 @@ for message in st.session_state.messages:
 # GEMINI RESPONSE FUNCTION
 # =========================================================
 
+import time
+
+
+MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+]
+
+
 def get_gemini_response(user_question):
 
-    # Keep recent conversation so the bot understands follow-ups.
     recent_messages = st.session_state.messages[-12:]
 
     conversation = []
@@ -363,6 +372,68 @@ def get_gemini_response(user_question):
             )
         )
 
+    conversation.append(
+        types.Content(
+            role="user",
+            parts=[
+                types.Part(
+                    text=user_question
+                )
+            ]
+        )
+    )
+
+    last_error = None
+
+    # Try each model
+    for model_name in MODELS:
+
+        # Retry each model up to 3 times
+        for attempt in range(3):
+
+            try:
+
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=conversation,
+                    config=types.GenerateContentConfig(
+                        system_instruction=KNOWLEDGE_BASE,
+                        max_output_tokens=1000
+                    )
+                )
+
+                if response.text:
+                    return response.text
+
+                return "I couldn't generate a response. Please try again."
+
+            except Exception as e:
+
+                last_error = e
+
+                error_text = str(e)
+
+                # Retry temporary Gemini server errors
+                if "503" in error_text or "UNAVAILABLE" in error_text:
+
+                    wait_time = 2 ** attempt
+
+                    time.sleep(wait_time)
+
+                    continue
+
+                # Don't retry permanent errors
+                return (
+                    "⚠️ **Gemini error:**\n\n"
+                    f"```text\n{error_text}\n```"
+                )
+
+    return (
+        "⚠️ Gemini is temporarily busy right now.\n\n"
+        "I tried multiple attempts and backup models, "
+        "but the Gemini service is currently unavailable.\n\n"
+        f"Technical error:\n```text\n{str(last_error)}\n```"
+    )
     # Add current user question.
     conversation.append(
         types.Content(
