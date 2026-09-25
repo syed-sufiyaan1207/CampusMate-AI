@@ -1,3 +1,4 @@
+import re
 import streamlit as st
 
 
@@ -7,13 +8,12 @@ import streamlit as st
 
 st.set_page_config(
     page_title="CampusMate AI",
-    page_icon="🤖"
+    page_icon="🤖",
 )
 
 st.title("🤖 CampusMate AI")
 st.subheader("🎓 College Assistant & 📚 Study Buddy")
-
-st.caption("Built with ❤️ by Syed Sufiyaan")
+st.markdown("**Built by Syed Sufiyaan** • Diploma in Computer Science")
 
 
 # =========================================================
@@ -30,182 +30,105 @@ for message in st.session_state.messages:
 
 
 # =========================================================
+# TEXT NORMALIZATION
+# =========================================================
+
+def normalize(text):
+    text = text.lower().strip()
+
+    replacements = {
+        "sufiyaan's": "sufiyaan",
+        "sufiyan's": "sufiyan",
+        "sufi's": "sufi",
+        "campus mate": "campusmate",
+        "machine-learning": "machine learning",
+        "deep-learning": "deep learning",
+        "artificial-intelligence": "artificial intelligence",
+        "computer-science": "computer science",
+        "my sql": "mysql",
+        "visual studio code": "vscode",
+        "vs code": "vscode",
+    }
+
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    text = re.sub(r"[^a-z0-9+#./\s-]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    return text
+
+
+def has_any(text, phrases):
+    return any(phrase in text for phrase in phrases)
+
+
+def has_word(text, word):
+    return re.search(r"\b" + re.escape(word) + r"\b", text) is not None
+
+
+# =========================================================
 # RESPONSE FUNCTION
 # =========================================================
 
 def get_reply(question):
 
-    q = question.lower().strip()
-
-    words = set(
-        q.replace("?", "")
-        .replace("!", "")
-        .replace(",", "")
-        .replace(".", "")
-        .split()
-    )
-
+    q = normalize(question)
 
     # =====================================================
-    # 🤖 CAMPUSMATE AI PROJECT - DETAILED
+    # 👋 GREETINGS / BASIC CHAT
     # =====================================================
 
-    if any(x in q for x in [
-        "explain campusmate ai project",
-        "explain campusmate project",
-        "describe campusmate ai project",
-        "describe campusmate project",
-        "tell me about campusmate ai project",
-        "tell me about campusmate project",
-        "how does campusmate ai work",
-        "how does campusmate work",
-        "campusmate project explanation",
-        "explain your campusmate project",
-        "explain his campusmate project"
+    if q in {
+        "hi",
+        "hello",
+        "hey",
+        "hii",
+        "hiii",
+        "hello campusmate",
+        "hi campusmate",
+        "hey campusmate",
+    }:
+        return "👋 Hello! I am CampusMate AI. How can I help you today?"
+
+    if has_any(q, [
+        "how are you",
+        "how r you",
+        "how are u",
     ]):
+        return "😊 I'm doing great! Thanks for asking."
 
+    if has_any(q, [
+        "who are you",
+        "what are you",
+        "introduce yourself",
+    ]):
         return (
-            "## 🤖 CampusMate AI — College Assistant & Study Buddy\n\n"
-
-            "**CampusMate AI** is a Python and Streamlit-based college "
-            "assistant and study-buddy chatbot created by **Syed Sufiyaan**.\n\n"
-
-            "### 🎯 Objective\n\n"
-
-            "The main goal of CampusMate AI is to provide students "
-            "with quick and simple answers to common college, study, "
-            "programming and Computer Science questions.\n\n"
-
-            "### 🛠️ Technologies Used\n\n"
-
-            "- 🐍 **Python** — Core programming language\n"
-            "- 🎈 **Streamlit** — Used to build the web application\n\n"
-
-            "### ⚙️ How It Works\n\n"
-
-            "The user enters a question through the chat interface. "
-            "CampusMate processes the question using programmed "
-            "question patterns and keyword-based intent matching. "
-            "It then selects an appropriate response from its "
-            "knowledge base.\n\n"
-
-            "### 📚 Knowledge Areas\n\n"
-
-            "- 🎓 College information\n"
-            "- 🤖 Artificial Intelligence\n"
-            "- 🧠 Machine Learning\n"
-            "- 🧠 Deep Learning\n"
-            "- 🐍 Python\n"
-            "- ☕ Java\n"
-            "- 🗄️ SQL and DBMS\n"
-            "- 💻 Operating Systems\n"
-            "- 📂 Data Structures\n"
-            "- ⚙️ Algorithms\n"
-            "- 🌐 HTML, CSS and JavaScript\n"
-            "- 🎵 Project information\n\n"
-
-            "### 💡 Features\n\n"
-
-            "- Interactive chat interface\n"
-            "- College information\n"
-            "- Technical study assistance\n"
-            "- Project explanations\n"
-            "- Different natural question patterns\n"
-            "- Chat history during the session\n"
-            "- Public web application\n\n"
-
-            "### 🚀 Deployment\n\n"
-
-            "CampusMate AI is deployed using Streamlit Community Cloud.\n\n"
-
-            "🌐 **Live Demo:** https://campusmatee.streamlit.app\n\n"
-
-            "### 👨‍💻 Developer\n\n"
-
-            "**Syed Sufiyaan**  \n"
-            "Diploma in Computer Science  \n"
-            "M.S. Ramaiah"
+            "🤖 I'm **CampusMate AI**, a College Assistant and Study "
+            "Buddy built by **Syed Sufiyaan** using Python and Streamlit."
         )
 
+    if q in {
+        "bye",
+        "goodbye",
+        "see you",
+        "see ya",
+    }:
+        return "👋 Goodbye! Have a nice day."
+
+    if has_any(q, [
+        "thank you",
+        "thanks",
+        "thank u",
+        "thx",
+    ]):
+        return "😊 You're welcome!"
 
     # =====================================================
-    # 🤖 CAMPUSMATE PROJECT - SHORT
+    # 👨‍💻 SUFIYAAN - GENERAL PROFILE
     # =====================================================
 
-    if (
-        "campusmate project" in q
-        or "how was campusmate made" in q
-        or "how is campusmate made" in q
-        or "who created campusmate" in q
-        or "who made campusmate" in q
-        or "creator of campusmate" in q
-    ):
-
-        return (
-            "### 🤖 CampusMate AI Project\n\n"
-
-            "**CampusMate AI** was created by **Syed Sufiyaan**.\n\n"
-
-            "It is built using:\n\n"
-            "- 🐍 Python\n"
-            "- 🎈 Streamlit\n\n"
-
-            "It is designed as a **College Assistant and Study Buddy**.\n\n"
-
-            "The chatbot can provide information about college topics, "
-            "Computer Science subjects, programming, AI/ML and projects.\n\n"
-
-            "🌐 **Live Demo:** https://campusmatee.streamlit.app"
-        )
-
-
-    # =====================================================
-    # 🤖 GENERAL CAMPUSMATE
-    # =====================================================
-
-    if (
-        "what is campusmate" in q
-        or "what is campus mate" in q
-        or "tell me about campusmate" in q
-        or "tell me about campus mate" in q
-        or "what does campusmate do" in q
-        or "what does campus mate do" in q
-        or q == "explain campusmate"
-        or "about campusmate" in q
-        or "what is your project" in q
-    ):
-
-        return (
-            "### 🤖 CampusMate AI\n\n"
-
-            "**CampusMate AI** is a College Assistant and Study Buddy "
-            "created by **Syed Sufiyaan**.\n\n"
-
-            "It is built using **Python and Streamlit**.\n\n"
-
-            "It helps students with:\n\n"
-
-            "- 🎓 College information\n"
-            "- 🤖 Artificial Intelligence\n"
-            "- 🧠 Machine Learning\n"
-            "- 🐍 Python\n"
-            "- ☕ Java\n"
-            "- 🗄️ SQL and DBMS\n"
-            "- 💻 Operating Systems\n"
-            "- 📂 Data Structures\n"
-            "- ⚙️ Algorithms\n"
-            "- 🌐 Web technologies\n"
-            "- 📝 Study and exam topics\n\n"
-
-            "🌐 **Live Demo:** https://campusmatee.streamlit.app"
-        )
-
-
-    # =====================================================
-    # 👤 GENERAL SUFIYAAN PROFILE
-    # =====================================================
-
-    if any(x in q for x in [
+    if has_any(q, [
         "who is sufiyaan",
         "who is sufiyan",
         "who is sufi",
@@ -216,84 +139,114 @@ def get_reply(question):
         "about sufiyan",
         "about sufi",
         "sufi profile",
-        "sufiyaan profile"
+        "sufiyaan profile",
+        "sufiyan profile",
     ]):
-
         return (
             "### 👨‍💻 Syed Sufiyaan\n\n"
+            "**Syed Sufiyaan** is a Computer Science student currently "
+            "pursuing a **Diploma in Computer Science** at **M.S. Ramaiah**.\n\n"
 
-            "**Syed Sufiyaan** is a Computer Science student "
-            "currently pursuing a **Diploma in Computer Science** "
-            "at **M.S. Ramaiah**.\n\n"
-
-            "### 🎓 Education\n\n"
-
-            "- 🎓 Course: Diploma in Computer Science\n"
-            "- 🏫 College: M.S. Ramaiah\n"
-            "- 📚 Current Year: 3rd Year / Final Year\n"
+            "### 🎓 Education\n"
+            "- 🎓 Diploma in Computer Science\n"
+            "- 🏫 M.S. Ramaiah\n"
+            "- 📚 3rd Year / Final Year\n"
             "- 🎯 Expected Graduation: 2027\n"
             "- 👨‍🎓 Current Status: Student\n"
-            "- 💻 Field: Computer Science\n"
-            "- 📊 CGPA: 8.43\n\n"
+            "- 📊 Reported CGPA: 8.43\n\n"
 
-            "### 🛠️ Technical Areas\n\n"
-
+            "### 🛠️ Technical Areas\n"
             "- 🐍 Python\n"
             "- ☕ Java\n"
-            "- 🗄️ SQL and MySQL\n"
+            "- 🗄️ SQL / MySQL\n"
             "- 🌐 HTML, CSS and JavaScript\n"
-            "- 🤖 Artificial Intelligence\n"
-            "- 🧠 Machine Learning\n"
+            "- 🤖 AI / Machine Learning fundamentals\n"
             "- 🧠 Deep Learning fundamentals\n"
-            "- 📂 Data Structures\n"
-            "- ⚙️ Algorithms\n"
-            "- 💻 Operating Systems\n"
-            "- 🐧 Linux / Ubuntu\n"
+            "- 📂 Data Structures and Algorithms\n"
+            "- 💻 Operating Systems and Linux / Ubuntu\n"
             "- 🎈 Streamlit\n"
-            "- 🔧 Git and GitHub\n\n"
+            "- 🔧 Git and GitHub\n"
+            "- 🛠️ PyCharm, VS Code, Jupyter Notebook and Google Colab\n\n"
 
-            "### 🚀 Projects\n\n"
-
-            "- 🤖 **CampusMate AI — College Assistant & Study Buddy**\n"
+            "### 🚀 Projects\n"
+            "- 🤖 **CampusMate AI**\n"
             "- 🎵 **Audio-Synchronized Lyrics Animation**\n\n"
 
             "He is interested in AI/ML, Python, software development "
             "and building practical projects."
         )
 
+    # =====================================================
+    # 🎓 QUALIFICATION
+    # =====================================================
+
+    qualification_terms = [
+        "qualification",
+        "qualifications",
+        "qualified",
+        "educational qualification",
+        "academic qualification",
+        "does he have a degree",
+        "does he have a diploma",
+        "is he a graduate",
+        "has he graduated",
+        "graduated yet",
+        "degree holder",
+    ]
+
+    if has_any(q, qualification_terms):
+        return (
+            "### 🎓 Sufiyaan's Qualification\n\n"
+            "Sufiyaan is currently a **student pursuing a Diploma in "
+            "Computer Science** at **M.S. Ramaiah**.\n\n"
+
+            "- 📚 Current Year: 3rd Year / Final Year\n"
+            "- 💻 Field: Computer Science\n"
+            "- 🎯 Expected Graduation: 2027\n"
+            "- 👨‍🎓 Current Status: Student\n\n"
+
+            "He is **still completing his diploma**, so he is not being "
+            "described as a diploma graduate yet."
+        )
 
     # =====================================================
     # 🎓 EDUCATION / CURRENT STUDIES
     # =====================================================
 
-    if any(x in q for x in [
-        "currently pursuing",
+    education_terms = [
+        "education",
+        "educational background",
+        "academic background",
         "currently studying",
+        "currently pursuing",
+        "studying now",
+        "study now",
         "what is he studying",
         "what does he study",
         "what has he studied",
-        "what is sufiyaan studying",
-        "what is sufiyan studying",
-        "what course is he doing",
-        "what course is sufiyaan doing",
-        "what course does he take",
-        "what degree is he pursuing",
-        "what diploma is he pursuing",
         "what is his course",
-        "educational background",
-        "education background",
-        "academic background",
-        "academic qualification",
-        "what is his education",
-        "what is sufiyaan studying now",
-        "what is he currently doing"
-    ]):
+        "what course",
+        "which course",
+        "course is he doing",
+        "course does he do",
+        "what is he pursuing",
+        "what does he pursue",
+        "degree is he pursuing",
+        "diploma is he pursuing",
+        "what is his degree",
+        "what is his diploma",
+        "what did he study",
+        "what field does he study",
+        "what field is he studying",
+        "what is his academic",
+        "what is he currently doing",
+    ]
 
+    if has_any(q, education_terms):
         return (
             "### 🎓 Sufiyaan's Education\n\n"
-
-            "**Syed Sufiyaan** is currently pursuing a "
-            "**Diploma in Computer Science** at **M.S. Ramaiah**.\n\n"
+            "Sufiyaan is currently pursuing a **Diploma in Computer "
+            "Science** at **M.S. Ramaiah**.\n\n"
 
             "- 📚 Current Year: 3rd Year / Final Year\n"
             "- 💻 Field: Computer Science\n"
@@ -305,50 +258,11 @@ def get_reply(question):
             "software projects alongside his studies."
         )
 
-
-    # =====================================================
-    # 🎓 QUALIFICATION
-    # =====================================================
-
-    if any(x in q for x in [
-        "what qualifications does he have",
-        "what qualification does he have",
-        "what are his qualifications",
-        "what is his qualification",
-        "sufiyaan qualification",
-        "sufiyan qualification",
-        "sufi qualification",
-        "qualification of sufiyaan",
-        "qualification of sufiyan",
-        "what is his educational qualification",
-        "educational qualification of sufiyaan",
-        "does he have a degree",
-        "does he have a diploma",
-        "is he a graduate",
-        "has he graduated",
-        "is sufiyaan graduated",
-        "what qualification has he completed"
-    ]):
-
-        return (
-            "### 🎓 Sufiyaan's Qualification\n\n"
-
-            "Sufiyaan is currently a **student pursuing a Diploma "
-            "in Computer Science** at **M.S. Ramaiah**.\n\n"
-
-            "He is currently in his **3rd year / final year** "
-            "and is expected to complete his Diploma in **2027**.\n\n"
-
-            "Since he is still completing his diploma, he is "
-            "currently a student rather than a diploma graduate."
-        )
-
-
     # =====================================================
     # 🏫 COLLEGE
     # =====================================================
 
-    if any(x in q for x in [
+    if has_any(q, [
         "which college",
         "what college",
         "where does he study",
@@ -357,25 +271,21 @@ def get_reply(question):
         "where does sufiyan study",
         "sufi college",
         "sufiyaan college",
-        "college of sufiyaan",
-        "college of sufiyan",
+        "sufiyan college",
         "which institute",
-        "what institute"
+        "what institute",
     ]):
-
         return (
-            "### 🏫 Sufiyaan's College\n\n"
+            "### 🏫 College\n\n"
             "Sufiyaan is currently studying at **M.S. Ramaiah** "
-            "in Bengaluru.\n\n"
-            "He is pursuing a **Diploma in Computer Science**."
+            "and is pursuing a **Diploma in Computer Science**."
         )
 
-
     # =====================================================
-    # 📚 YEAR / SEMESTER
+    # 📚 YEAR
     # =====================================================
 
-    if any(x in q for x in [
+    if has_any(q, [
         "what year is he in",
         "which year is he in",
         "what year does he study",
@@ -386,21 +296,22 @@ def get_reply(question):
         "is he in final year",
         "is sufiyaan in final year",
         "is he a final year student",
-        "what is his year"
+        "what is his year",
+        "current year",
+        "third year",
+        "3rd year",
     ]):
-
         return (
             "### 📚 Current Year\n\n"
             "Sufiyaan is currently in his **3rd Year / Final Year** "
-            "of his Diploma in Computer Science."
+            "of the Diploma in Computer Science."
         )
-
 
     # =====================================================
     # 🎯 GRADUATION
     # =====================================================
 
-    if any(x in q for x in [
+    if has_any(q, [
         "when will he graduate",
         "when does he graduate",
         "when is he graduating",
@@ -408,69 +319,58 @@ def get_reply(question):
         "expected graduation",
         "when will sufiyaan graduate",
         "when will sufiyan graduate",
-        "when does sufiyaan graduate",
-        "when is sufiyaan graduating",
-        "what year will he graduate"
+        "what year will he graduate",
+        "graduating year",
     ]):
-
         return (
             "### 🎯 Expected Graduation\n\n"
             "Sufiyaan is expected to complete his Diploma in "
             "**2027**."
         )
 
-
     # =====================================================
-    # 📊 CGPA / ACADEMIC PERFORMANCE
+    # 📊 CGPA
     # =====================================================
 
-    if any(x in q for x in [
-        "what is his cgpa",
-        "what is sufiyaan cgpa",
-        "what is sufiyan cgpa",
-        "sufihaan cgpa",
-        "sufiyaan academic score",
-        "what is his academic score",
-        "what is his percentage",
-        "how much cgpa does he have",
-        "what cgpa does he have"
+    if has_any(q, [
+        "cgpa",
+        "academic score",
+        "academic performance",
+        "gpa",
     ]):
-
         return (
             "### 📊 Academic Performance\n\n"
             "Sufiyaan's reported CGPA is **8.43**."
         )
 
-
     # =====================================================
     # 🛠️ SKILLS / TECHNOLOGIES
     # =====================================================
 
-    if any(x in q for x in [
-        "sufiyaan skills",
-        "sufiyan skills",
-        "sufi skills",
-        "what skills does sufiyaan have",
-        "what skills does sufiyan have",
-        "what are sufiyaan skills",
-        "what are sufiyan skills",
+    skill_terms = [
+        "skills",
+        "skillset",
+        "technical skills",
+        "technical abilities",
+        "what can he do",
         "what can sufiyaan do",
         "what can sufiyan do",
-        "what technologies does sufiyaan know",
-        "what technologies does sufiyan know",
-        "what technology does he know",
-        "what programming languages does he know",
-        "what programming languages does sufiyaan know",
-        "what technical skills does he have",
-        "what are his technical skills",
-        "tell me about his skills",
-        "tell me about his skillset",
-        "what is his skillset",
+        "technologies",
+        "technology",
+        "tech stack",
+        "tech skills",
+        "programming languages",
+        "coding languages",
+        "languages does he know",
+        "what does he know",
+        "what has he worked with",
         "what tools does he use",
-        "what technologies has he worked with",
-        "what tech does he know"
-    ]):
+        "tools does he know",
+        "software does he use",
+        "developer skills",
+    ]
 
+    if has_any(q, skill_terms):
         return (
             "### 🛠️ Sufiyaan's Skills & Technical Areas\n\n"
 
@@ -485,17 +385,17 @@ def get_reply(question):
             "- JavaScript\n"
             "- 🎈 Streamlit\n\n"
 
-            "### 🤖 AI & Machine Learning\n"
+            "### 🤖 AI / ML\n"
             "- Artificial Intelligence fundamentals\n"
             "- Machine Learning fundamentals\n"
             "- Deep Learning fundamentals\n"
-            "- Python-based ML projects\n"
+            "- Python-based ML work\n"
             "- Data analysis and visualization basics\n\n"
 
             "### 🗄️ Databases\n"
             "- MySQL\n"
             "- SQL\n"
-            "- Database Management Systems\n\n"
+            "- DBMS\n\n"
 
             "### 📚 Computer Science\n"
             "- Data Structures\n"
@@ -504,7 +404,7 @@ def get_reply(question):
             "- Linux / Ubuntu\n"
             "- Software Engineering\n\n"
 
-            "### 🔧 Tools & Platforms\n"
+            "### 🔧 Tools\n"
             "- PyCharm\n"
             "- Visual Studio Code\n"
             "- Jupyter Notebook\n"
@@ -512,85 +412,102 @@ def get_reply(question):
             "- Git\n"
             "- GitHub\n\n"
 
-            "These are technologies and areas Sufiyaan has worked "
-            "with through coursework, practical exercises and "
-            "personal projects."
+            "These are technologies and areas Sufiyaan has worked with "
+            "through coursework, practical exercises and projects."
         )
 
-
     # =====================================================
-    # 🐍 PROGRAMMING LANGUAGE QUESTIONS
+    # 💻 SPECIFIC TECHNOLOGY QUESTIONS
     # =====================================================
 
-    if any(x in q for x in [
-        "what programming language does he know",
-        "what languages does he know",
-        "which programming languages does he know",
-        "what coding languages does he know",
-        "what language does sufiyaan know",
-        "what language does sufiyan know"
+    if has_any(q, [
+        "does he know python",
+        "does sufiyaan know python",
+        "does sufiyan know python",
+        "can he code in python",
+        "does he know java",
+        "does he know sql",
+        "does he know html",
+        "does he know css",
+        "does he know javascript",
+        "does he know mysql",
     ]):
+        technologies = []
 
-        return (
-            "### 💻 Programming Languages\n\n"
-            "Sufiyaan has worked with:\n\n"
-            "- 🐍 Python\n"
-            "- ☕ Java\n"
-            "- 🗄️ SQL\n\n"
-            "He has mainly focused on Python for practical projects "
-            "and AI/ML-related work."
-        )
+        if "python" in q:
+            technologies.append("🐍 Python")
 
+        if "java" in q:
+            technologies.append("☕ Java")
+
+        if "sql" in q or "mysql" in q:
+            technologies.append("🗄️ SQL / MySQL")
+
+        if "html" in q:
+            technologies.append("🌐 HTML")
+
+        if "css" in q:
+            technologies.append("🎨 CSS")
+
+        if "javascript" in q:
+            technologies.append("⚡ JavaScript")
+
+        if technologies:
+            return (
+                "### 🛠️ Sufiyaan & Technology\n\n"
+                "Yes — he has worked with:\n\n"
+                + "\n".join("- " + item for item in technologies)
+            )
 
     # =====================================================
     # 🎯 CAREER / INTERESTS
     # =====================================================
 
-    if any(x in q for x in [
-        "what is his career goal",
-        "what are his career goals",
+    if has_any(q, [
+        "career goal",
+        "career goals",
+        "career",
+        "what does he want",
         "what does he want to become",
-        "what does sufiyaan want to become",
-        "what does sufiyan want to become",
-        "career goal of sufiyaan",
-        "career goal of sufiyan",
-        "what is sufiyaan interested in",
-        "what is sufiyan interested in",
+        "what does he want to do",
+        "future goal",
+        "future plans",
+        "career plan",
+        "what is he interested in",
         "what are his interests",
-        "what field does he want to work in",
-        "what field is he interested in"
+        "what field is he interested in",
+        "what field does he want",
+        "professional goal",
+        "dream career",
     ]):
-
         return (
             "### 🎯 Career Interests\n\n"
             "Sufiyaan is interested in **AI/ML, Python, software "
             "development and practical technology projects**.\n\n"
 
-            "His career goal is oriented toward **AI/ML and "
-            "software development**."
+            "His career direction is toward **AI/ML and software "
+            "development**."
         )
-
 
     # =====================================================
     # 🚀 PROJECTS
     # =====================================================
 
-    if any(x in q for x in [
+    if has_any(q, [
+        "projects",
+        "project",
+        "what has he built",
+        "what did he build",
+        "what has he made",
+        "what did he make",
         "what projects has he built",
-        "what projects has sufiyaan built",
-        "what projects has sufiyan built",
-        "what projects did he make",
-        "what projects has he made",
         "tell me about his projects",
-        "tell me his projects",
         "show me his projects",
-        "what are his projects",
+        "his projects",
+        "sufi projects",
         "sufiyaan projects",
         "sufiyan projects",
-        "projects of sufiyaan",
-        "projects of sufiyan"
     ]):
-
         return (
             "### 🚀 Sufiyaan's Projects\n\n"
 
@@ -606,29 +523,28 @@ def get_reply(question):
             "problem-solving and application development."
         )
 
-
     # =====================================================
     # 🎵 LYRICS PROJECT
     # =====================================================
 
-    if any(x in q for x in [
+    if has_any(q, [
         "lyrics project",
         "lyrics synchronization",
         "audio synchronized lyrics",
         "audio lyrics project",
         "lyrics animation",
+        "lyrics project work",
         "explain lyrics project",
         "tell me about lyrics project",
-        "how does lyrics project work"
+        "how does lyrics project work",
     ]):
-
         return (
             "### 🎵 Audio-Synchronized Lyrics Animation\n\n"
 
             "This is a Python project that plays an MP3 audio file "
             "while displaying synchronized lyrics.\n\n"
 
-            "### Features\n\n"
+            "### Features\n"
             "- 🎵 MP3 audio playback\n"
             "- 📝 Synchronized lyrics\n"
             "- ⏱️ Timestamp-based timing\n"
@@ -640,79 +556,112 @@ def get_reply(question):
             "displayed lyrics synchronized with the audio."
         )
 
-
     # =====================================================
-    # 👋 GREETINGS
+    # 🤖 CAMPUSMATE AI
     # =====================================================
 
-    if q in [
-        "hello",
-        "hi",
-        "hey",
-        "hii",
-        "hiii",
-        "hello campusmate",
-        "hi campusmate",
-        "hey campusmate"
-    ]:
+    if "campusmate" in q:
 
-        return "👋 Hello! I am CampusMate AI. How can I help you today?"
+        if has_any(q, [
+            "who made",
+            "who created",
+            "creator",
+            "built by",
+            "made by",
+            "created by",
+        ]):
+            return (
+                "### 👨‍💻 CampusMate AI\n\n"
+                "CampusMate AI was **built by Syed Sufiyaan** "
+                "using **Python and Streamlit**."
+            )
 
+        if has_any(q, [
+            "how does",
+            "how is",
+            "how was",
+            "work",
+            "works",
+            "made",
+            "built",
+            "technology",
+            "technologies",
+        ]):
+            return (
+                "### ⚙️ How CampusMate AI Works\n\n"
+                "CampusMate AI is built with **Python and Streamlit**.\n\n"
 
-    if "how are you" in q:
-        return "😊 I'm doing great! Thanks for asking."
+                "It receives a user's question, normalizes the text, "
+                "matches it against different question patterns and "
+                "returns a relevant response from its programmed "
+                "knowledge base.\n\n"
 
+                "It also maintains chat history during the session."
+            )
 
-    if "who are you" in q:
+        if has_any(q, [
+            "features",
+            "feature",
+            "can it do",
+            "what can it do",
+            "purpose",
+            "objective",
+            "goal",
+            "why was it made",
+        ]):
+            return (
+                "### 🤖 CampusMate AI Features\n\n"
+                "- 🎓 College information\n"
+                "- 📚 Study assistance\n"
+                "- 🤖 AI / ML explanations\n"
+                "- 🐍 Programming topics\n"
+                "- 👨‍💻 Sufiyaan's profile information\n"
+                "- 🚀 Project explanations\n"
+                "- 💬 Interactive chat\n"
+                "- 🧠 Natural question variations"
+            )
+
         return (
-            "🤖 I am CampusMate AI, your College Assistant "
-            "and Study Buddy."
+            "### 🤖 CampusMate AI\n\n"
+            "CampusMate AI is a **College Assistant and Study Buddy** "
+            "built by **Syed Sufiyaan** using Python and Streamlit.\n\n"
+
+            "It answers questions about college, Computer Science, "
+            "programming, AI/ML, Sufiyaan's profile and projects.\n\n"
+
+            "🌐 **Live Demo:** https://campusmatee.streamlit.app"
         )
-
-
-    if "thank" in q:
-        return "😊 You're welcome!"
-
-
-    if q in [
-        "bye",
-        "goodbye",
-        "see you",
-        "see ya"
-    ]:
-
-        return "👋 Goodbye! Have a nice day."
-
 
     # =====================================================
     # 🎓 COLLEGE INFORMATION
     # =====================================================
 
-    if any(x in q for x in [
+    if has_any(q, [
         "college timing",
         "college timings",
         "college time",
         "what time does college start",
-        "when does college start"
+        "when does college start",
+        "when does college end",
+        "college hours",
     ]):
-
         return "🏫 College timings are 9:00 AM to 4:00 PM."
 
-
-    if "library" in q:
+    if has_any(q, [
+        "library",
+        "library timing",
+        "library timings",
+    ]):
         return "📚 Library timings are 8:00 AM to 6:00 PM."
-
 
     if "attendance" in q:
         return "✅ Students should maintain at least 75% attendance."
 
-
     if "placement" in q:
         return (
-            "💼 The Placement Cell conducts internships "
-            "and campus recruitment."
+            "💼 The Placement Cell conducts internships and "
+            "campus recruitment."
         )
-
 
     if "principal" in q:
         return (
@@ -720,126 +669,95 @@ def get_reply(question):
             "lists the Principal as Dr. XYZ."
         )
 
-
     if "fee" in q or "fees" in q:
         return (
             "💰 Please contact the Accounts Office for the "
             "latest fee details."
         )
 
-
     if "canteen" in q:
         return "🍔 Canteen timings are 8:30 AM to 5:00 PM."
 
-
     if "holiday" in q:
-        return (
-            "📅 Holiday information is announced by the college."
-        )
-
+        return "📅 Holiday information is announced by the college."
 
     # =====================================================
     # 🤖 ARTIFICIAL INTELLIGENCE
     # =====================================================
 
-    if "artificial intelligence" in q or "ai" in words:
+    if has_word(q, "ai") or "artificial intelligence" in q:
 
-        if any(x in q for x in [
+        if has_any(q, [
             "difference",
             "different",
             "compare",
-            "comparison"
+            "comparison",
+            "vs",
+            "versus",
+        ]) and has_any(q, [
+            "ml",
+            "machine learning",
         ]):
-
             return (
                 "### 🤖 AI vs Machine Learning\n\n"
 
                 "**Artificial Intelligence (AI)** is the broader "
-                "field of creating systems that can perform "
-                "tasks requiring human-like intelligence.\n\n"
+                "field of creating systems capable of intelligent tasks.\n\n"
 
                 "**Machine Learning (ML)** is a branch of AI where "
-                "computers learn patterns from data.\n\n"
+                "systems learn patterns from data.\n\n"
 
-                "**AI = Broad concept**\n\n"
-                "**ML = One approach used within AI**"
+                "**AI = Broad field**  \n"
+                "**ML = One approach within AI**"
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "example",
             "examples",
             "used",
             "uses",
             "application",
             "applications",
-            "where"
+            "where",
         ]):
-
             return (
-                "### 🤖 Applications of Artificial Intelligence\n\n"
-
-                "AI is used in:\n\n"
+                "### 🤖 Applications of AI\n\n"
                 "- 🗣️ Voice assistants\n"
                 "- 🤖 Chatbots\n"
                 "- 👁️ Facial recognition\n"
                 "- 🎬 Recommendation systems\n"
-                "- 🚗 Self-driving technology\n"
+                "- 🚗 Autonomous driving technology\n"
                 "- 🏥 Healthcare systems\n"
                 "- 💳 Fraud detection\n"
-                "- 🎮 Gaming\n\n"
-
-                "**Example:** Netflix and YouTube use AI-based "
-                "recommendation systems to suggest content."
+                "- 🎮 Gaming"
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "why",
             "important",
             "importance",
             "benefit",
             "benefits",
             "advantage",
-            "advantages"
+            "advantages",
         ]):
-
             return (
-                "### 🤖 Importance of Artificial Intelligence\n\n"
-
-                "AI helps computer systems perform tasks that "
-                "normally require human intelligence.\n\n"
-
-                "### Benefits\n\n"
-                "- ⚡ Automation\n"
-                "- 📊 Faster data analysis\n"
-                "- 🎯 Decision support\n"
-                "- 🧠 Pattern recognition\n"
-                "- ⏱️ Saves time\n"
-                "- 🤖 Intelligent applications"
+                "### 🤖 Why is AI Important?\n\n"
+                "AI can automate tasks, analyze large amounts of data, "
+                "recognize patterns, support decision-making and power "
+                "intelligent applications."
             )
-
 
         return (
             "### 🤖 Artificial Intelligence\n\n"
+            "Artificial Intelligence is a branch of Computer Science "
+            "that enables machines and computer systems to perform "
+            "tasks that normally require human intelligence.\n\n"
 
-            "Artificial Intelligence (AI) is a branch of "
-            "Computer Science that enables machines and computer "
-            "systems to perform tasks that normally require "
-            "human intelligence.\n\n"
-
-            "AI can perform tasks such as:\n\n"
-            "- 🧠 Learning\n"
-            "- 🔍 Reasoning\n"
-            "- 🧩 Problem solving\n"
-            "- 🗣️ Understanding language\n"
-            "- 👁️ Recognizing images\n"
-            "- 📊 Making decisions\n\n"
-
-            "**In simple words:** AI makes computers capable of "
-            "performing tasks that normally require human intelligence."
+            "Examples include learning, reasoning, problem solving, "
+            "language understanding, image recognition and "
+            "decision-making."
         )
-
 
     # =====================================================
     # 📚 MACHINE LEARNING
@@ -849,147 +767,43 @@ def get_reply(question):
         "machine learning" in q
         or q == "ml"
         or "what is ml" in q
-        or "what does ml mean" in q
     ):
 
-        if any(x in q for x in [
+        if has_any(q, [
             "difference",
             "different",
             "compare",
-            "comparison"
-        ]):
-
+            "comparison",
+            "vs",
+            "versus",
+        ]) and has_word(q, "ai"):
             return (
                 "### 📚 AI vs Machine Learning\n\n"
-
-                "**AI** is the broader concept of making machines "
-                "perform intelligent tasks.\n\n"
-
-                "**ML** is a branch of AI where computers learn "
-                "patterns from data.\n\n"
-
-                "**AI = Broad field**\n"
-                "**ML = Technique used within AI**"
+                "**AI** is the broader field of intelligent "
+                "computer systems.\n\n"
+                "**Machine Learning** is a branch of AI that learns "
+                "patterns from data."
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "example",
             "examples",
             "used",
             "uses",
             "application",
-            "applications"
+            "applications",
         ]):
-
             return (
                 "### 📚 Machine Learning Applications\n\n"
-                "- 🎬 Movie recommendations\n"
+                "- 🎬 Recommendation systems\n"
                 "- 📧 Spam detection\n"
                 "- 💳 Fraud detection\n"
-                "- 🏥 Disease prediction\n"
+                "- 🏥 Prediction systems\n"
                 "- 🛒 Product recommendations\n"
-                "- 🎤 Speech recognition\n"
-                "- 📈 Prediction systems"
+                "- 🎤 Speech recognition"
             )
 
-
-        if any(x in q for x in [
-            "why",
-            "important",
-            "importance",
-            "benefit",
-            "benefits",
-            "advantage",
-            "advantages"
-        ]):
-
-            return (
-                "### 📚 Benefits of Machine Learning\n\n"
-                "- 📊 Finds patterns in data\n"
-                "- ⚡ Automates prediction tasks\n"
-                "- 🎯 Improves predictions with data\n"
-                "- 🤖 Supports intelligent applications\n"
-                "- ⏱️ Reduces manual work"
-            )
-
-
-        return (
-            "### 📚 Machine Learning\n\n"
-
-            "Machine Learning is a branch of Artificial Intelligence "
-            "in which computers learn patterns from data and use "
-            "those patterns to make predictions or decisions.\n\n"
-
-            "**In simple words:** Machine Learning allows computers "
-            "to learn from data."
-        )
-
-
-    # =====================================================
-    # 🧠 DEEP LEARNING
-    # =====================================================
-
-    if "deep learning" in q:
-
-        if any(x in q for x in [
-            "difference",
-            "different",
-            "compare",
-            "comparison"
-        ]):
-
-            return (
-                "### 🧠 Machine Learning vs Deep Learning\n\n"
-
-                "**Machine Learning** uses algorithms to learn "
-                "patterns from data.\n\n"
-
-                "**Deep Learning** is a subset of Machine Learning "
-                "that uses multi-layer neural networks.\n\n"
-
-                "**AI → Machine Learning → Deep Learning**"
-            )
-
-
-        if any(x in q for x in [
-            "example",
-            "examples",
-            "used",
-            "uses",
-            "application",
-            "applications"
-        ]):
-
-            return (
-                "### 🧠 Deep Learning Applications\n\n"
-                "- 👁️ Image recognition\n"
-                "- 🗣️ Speech recognition\n"
-                "- 🚗 Autonomous vehicles\n"
-                "- 🤖 Generative AI\n"
-                "- 📝 Natural Language Processing\n"
-                "- 🎮 Game AI"
-            )
-
-
-        return (
-            "### 🧠 Deep Learning\n\n"
-
-            "Deep Learning is a subset of Machine Learning that "
-            "uses neural networks with multiple layers.\n\n"
-
-            "**In simple words:** Deep Learning uses multi-layer "
-            "neural networks to learn from large amounts of data."
-        )
-
-
-    # =====================================================
-    # 🐍 PYTHON
-    # =====================================================
-
-    if "python" in q:
-
-        if any(x in q for x in [
+        if has_any(q, [
             "why",
             "important",
             "importance",
@@ -997,30 +811,102 @@ def get_reply(question):
             "benefits",
             "advantage",
             "advantages",
-            "popular"
         ]):
-
             return (
-                "### 🐍 Why is Python Popular?\n\n"
-                "- ✅ Easy to learn\n"
-                "- 📖 Simple syntax\n"
-                "- 🤖 Widely used in AI and ML\n"
-                "- 📊 Useful for Data Science\n"
-                "- 🌐 Used in Web Development\n"
-                "- ⚙️ Supports Automation\n"
-                "- 📚 Has many libraries"
+                "### 📚 Benefits of Machine Learning\n\n"
+                "- 📊 Finds patterns in data\n"
+                "- ⚡ Automates prediction tasks\n"
+                "- 🎯 Supports data-driven decisions\n"
+                "- 🤖 Enables intelligent applications"
             )
 
+        return (
+            "### 📚 Machine Learning\n\n"
+            "Machine Learning is a branch of Artificial Intelligence "
+            "where computers learn patterns from data and use those "
+            "patterns to make predictions or decisions."
+        )
 
-        if any(x in q for x in [
+    # =====================================================
+    # 🧠 DEEP LEARNING
+    # =====================================================
+
+    if "deep learning" in q:
+
+        if has_any(q, [
+            "difference",
+            "different",
+            "compare",
+            "comparison",
+        ]):
+            return (
+                "### 🧠 Machine Learning vs Deep Learning\n\n"
+                "Machine Learning uses algorithms to learn patterns "
+                "from data.\n\n"
+                "Deep Learning is a subset of Machine Learning that "
+                "uses neural networks with multiple layers.\n\n"
+                "**AI → Machine Learning → Deep Learning**"
+            )
+
+        if has_any(q, [
             "example",
             "examples",
             "used",
             "uses",
             "application",
-            "applications"
+            "applications",
         ]):
+            return (
+                "### 🧠 Deep Learning Applications\n\n"
+                "- 👁️ Image recognition\n"
+                "- 🗣️ Speech recognition\n"
+                "- 🚗 Autonomous systems\n"
+                "- 🤖 Generative AI\n"
+                "- 📝 Natural Language Processing"
+            )
 
+        return (
+            "### 🧠 Deep Learning\n\n"
+            "Deep Learning is a subset of Machine Learning that "
+            "uses neural networks with multiple layers to learn "
+            "complex patterns from data."
+        )
+
+    # =====================================================
+    # 🐍 PYTHON
+    # =====================================================
+
+    if "python" in q:
+
+        if has_any(q, [
+            "why",
+            "important",
+            "importance",
+            "benefit",
+            "benefits",
+            "advantage",
+            "advantages",
+            "popular",
+        ]):
+            return (
+                "### 🐍 Why is Python Popular?\n\n"
+                "- ✅ Easy to learn\n"
+                "- 📖 Readable syntax\n"
+                "- 🤖 Strong AI/ML ecosystem\n"
+                "- 📊 Useful for Data Science\n"
+                "- ⚙️ Great for automation\n"
+                "- 🌐 Used in web development\n"
+                "- 📚 Large library ecosystem"
+            )
+
+        if has_any(q, [
+            "example",
+            "examples",
+            "used",
+            "uses",
+            "application",
+            "applications",
+        ]):
             return (
                 "### 🐍 Python Applications\n\n"
                 "- 🤖 Artificial Intelligence\n"
@@ -1028,76 +914,47 @@ def get_reply(question):
                 "- 📊 Data Science\n"
                 "- 🌐 Web Development\n"
                 "- ⚙️ Automation\n"
-                "- 🎮 Game Development\n"
-                "- 📝 Scripting"
+                "- 🎮 Game Development"
             )
-
 
         return (
             "### 🐍 Python\n\n"
-
             "Python is a high-level, general-purpose programming "
             "language known for its simple and readable syntax.\n\n"
-
-            "It is widely used in Artificial Intelligence, "
-            "Machine Learning, Data Science, Automation and "
-            "Web Development."
+            "It is widely used in AI, Machine Learning, Data Science, "
+            "Automation and Web Development."
         )
-
 
     # =====================================================
     # ☕ JAVA
     # =====================================================
 
-    if "java" in q:
+    if "java" in q and "javascript" not in q:
 
-        if any(x in q for x in [
+        if has_any(q, [
             "why",
             "important",
             "importance",
             "benefit",
             "benefits",
             "advantage",
-            "advantages"
+            "advantages",
         ]):
-
             return (
                 "### ☕ Advantages of Java\n\n"
                 "- 🔄 Platform independent\n"
                 "- 🔐 Secure\n"
                 "- 🧩 Object-oriented\n"
                 "- 💪 Robust\n"
-                "- 📦 Large library ecosystem\n"
-                "- 🏢 Widely used in enterprise applications"
+                "- 🏢 Used in enterprise software"
             )
-
-
-        if any(x in q for x in [
-            "example",
-            "examples",
-            "used",
-            "uses",
-            "application",
-            "applications"
-        ]):
-
-            return (
-                "### ☕ Java Applications\n\n"
-                "- 📱 Android applications\n"
-                "- 🖥️ Desktop applications\n"
-                "- 🏢 Enterprise software\n"
-                "- 🌐 Web applications\n"
-                "- ☁️ Backend systems"
-            )
-
 
         return (
             "### ☕ Java\n\n"
             "Java is a high-level, object-oriented programming "
-            "language commonly used for desktop, Android, web "
-            "and enterprise applications."
+            "language commonly used for desktop, Android, web and "
+            "enterprise applications."
         )
-
 
     # =====================================================
     # 🗄️ SQL
@@ -1105,13 +962,12 @@ def get_reply(question):
 
     if "sql" in q:
 
-        if any(x in q for x in [
+        if has_any(q, [
+            "query",
+            "queries",
             "example",
             "examples",
-            "query",
-            "queries"
         ]):
-
             return (
                 "### 🗄️ SQL Example\n\n"
                 "```sql\n"
@@ -1121,32 +977,28 @@ def get_reply(question):
                 "`students` table."
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "why",
             "important",
             "importance",
             "used",
-            "uses"
+            "uses",
         ]):
-
             return (
                 "### 🗄️ Why is SQL Used?\n\n"
                 "- 📥 Insert data\n"
                 "- 🔍 Retrieve data\n"
                 "- ✏️ Update data\n"
                 "- 🗑️ Delete data\n"
-                "- 📊 Organize database information"
+                "- 📊 Manage relational data"
             )
-
 
         return (
             "### 🗄️ SQL\n\n"
             "SQL stands for **Structured Query Language**.\n\n"
-            "It is used to communicate with and manage "
-            "relational databases."
+            "It is used to create, retrieve, update and manage "
+            "data in relational databases."
         )
-
 
     # =====================================================
     # 💾 DBMS
@@ -1154,28 +1006,25 @@ def get_reply(question):
 
     if "dbms" in q:
 
-        if any(x in q for x in [
+        if has_any(q, [
             "advantage",
             "advantages",
             "benefit",
-            "benefits"
+            "benefits",
         ]):
-
             return (
                 "### 💾 Advantages of DBMS\n\n"
                 "- 🔒 Data security\n"
-                "- 📊 Better data organization\n"
-                "- 🔄 Reduced data redundancy\n"
+                "- 📊 Better organization\n"
+                "- 🔄 Reduced redundancy\n"
                 "- 👥 Multi-user access\n"
-                "- 💾 Data backup and recovery"
+                "- 💾 Backup and recovery"
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "example",
-            "examples"
+            "examples",
         ]):
-
             return (
                 "### 💾 Examples of DBMS\n\n"
                 "- MySQL\n"
@@ -1185,15 +1034,12 @@ def get_reply(question):
                 "- SQLite"
             )
 
-
         return (
             "### 💾 DBMS\n\n"
             "DBMS stands for **Database Management System**.\n\n"
             "It is software used to store, organize, manage and "
-            "retrieve data from databases.\n\n"
-            "**Example:** MySQL is a popular DBMS."
+            "retrieve data from databases."
         )
-
 
     # =====================================================
     # 💻 OPERATING SYSTEM
@@ -1203,20 +1049,18 @@ def get_reply(question):
         "operating system" in q
         or q == "os"
         or "what is os" in q
-        or "what does os do" in q
-        or "why do we need an os" in q
     ):
 
-        if any(x in q for x in [
+        if has_any(q, [
             "function",
             "functions",
             "does",
             "work",
             "works",
             "role",
-            "need"
+            "need",
+            "purpose",
         ]):
-
             return (
                 "### 💻 Functions of an Operating System\n\n"
                 "- ⚙️ Process management\n"
@@ -1225,21 +1069,18 @@ def get_reply(question):
                 "- 🔌 Device management\n"
                 "- 🔐 Security\n"
                 "- 🖥️ User interface\n\n"
-
-                "**In simple words:** The OS acts as a bridge "
-                "between the user, applications and hardware."
+                "The OS acts as a bridge between the user, applications "
+                "and computer hardware."
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "example",
             "examples",
             "types",
-            "type"
+            "type",
         ]):
-
             return (
-                "### 💻 Examples of Operating Systems\n\n"
+                "### 💻 Operating System Examples\n\n"
                 "- Windows\n"
                 "- Linux\n"
                 "- macOS\n"
@@ -1247,31 +1088,25 @@ def get_reply(question):
                 "- iOS"
             )
 
-
         return (
             "### 💻 Operating System\n\n"
             "An Operating System is system software that manages "
             "computer hardware and software resources.\n\n"
-            "**Examples:** Windows, Linux, macOS, Android and iOS."
+            "Examples include Windows, Linux, macOS, Android and iOS."
         )
-
 
     # =====================================================
     # 📂 DATA STRUCTURES
     # =====================================================
 
-    if (
-        "data structure" in q
-        or "data structures" in q
-    ):
+    if "data structure" in q or "data structures" in q:
 
-        if any(x in q for x in [
+        if has_any(q, [
             "example",
             "examples",
             "types",
-            "type"
+            "type",
         ]):
-
             return (
                 "### 📂 Types of Data Structures\n\n"
                 "- 📦 Array\n"
@@ -1283,31 +1118,27 @@ def get_reply(question):
                 "- 🔑 Hash Table"
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "why",
             "important",
             "importance",
             "used",
-            "uses"
+            "uses",
         ]):
-
             return (
                 "### 📂 Why are Data Structures Important?\n\n"
-                "Data structures help organize and store data efficiently.\n\n"
-                "They make operations such as searching, inserting, "
-                "deleting and sorting data easier and more efficient."
+                "They organize and store data efficiently and make "
+                "operations such as searching, insertion, deletion "
+                "and sorting easier."
             )
-
 
         return (
             "### 📂 Data Structure\n\n"
             "A Data Structure is a method of organizing and storing "
-            "data so that it can be accessed and modified efficiently.\n\n"
+            "data so it can be accessed and modified efficiently.\n\n"
             "Examples include Array, Stack, Queue, Linked List, "
             "Tree and Graph."
         )
-
 
     # =====================================================
     # ⚙️ ALGORITHMS
@@ -1315,11 +1146,10 @@ def get_reply(question):
 
     if "algorithm" in q:
 
-        if any(x in q for x in [
+        if has_any(q, [
             "example",
-            "examples"
+            "examples",
         ]):
-
             return (
                 "### ⚙️ Algorithm Example\n\n"
                 "To find the largest number in a list:\n\n"
@@ -1330,14 +1160,12 @@ def get_reply(question):
                 "5. The remaining number is the largest."
             )
 
-
-        if any(x in q for x in [
+        if has_any(q, [
             "characteristic",
             "characteristics",
             "property",
-            "properties"
+            "properties",
         ]):
-
             return (
                 "### ⚙️ Characteristics of an Algorithm\n\n"
                 "- Input\n"
@@ -1347,60 +1175,44 @@ def get_reply(question):
                 "- Effectiveness"
             )
 
-
         return (
             "### ⚙️ Algorithm\n\n"
             "An algorithm is a step-by-step procedure used to "
-            "solve a problem or perform a task.\n\n"
-            "A good algorithm should be clear, finite and produce "
-            "the required output."
+            "solve a problem or perform a task."
         )
-
 
     # =====================================================
     # 🌐 HTML
     # =====================================================
 
     if "html" in q:
-
         return (
             "### 🌐 HTML\n\n"
             "HTML stands for **HyperText Markup Language**.\n\n"
-            "It is used to structure content on web pages.\n\n"
-            "HTML can define headings, paragraphs, images, links, "
-            "tables and forms."
+            "It is used to structure content on web pages."
         )
-
 
     # =====================================================
     # 🎨 CSS
     # =====================================================
 
     if "css" in q:
-
         return (
             "### 🎨 CSS\n\n"
             "CSS stands for **Cascading Style Sheets**.\n\n"
-            "It is used to control the appearance and layout of "
-            "HTML web pages.\n\n"
-            "CSS can change colors, fonts, spacing, layout and backgrounds."
+            "It is used to style and control the layout of HTML pages."
         )
-
 
     # =====================================================
     # ⚡ JAVASCRIPT
     # =====================================================
 
     if "javascript" in q or "java script" in q:
-
         return (
             "### ⚡ JavaScript\n\n"
             "JavaScript is a programming language commonly used "
-            "to make web pages interactive.\n\n"
-            "It can be used for buttons, animations, form validation, "
-            "dynamic content and interactive web applications."
+            "to make web pages interactive and dynamic."
         )
-
 
     # =====================================================
     # 🆘 HELP
@@ -1411,17 +1223,15 @@ def get_reply(question):
         or "what can you do" in q
         or "what else can i ask" in q
         or "features" in q
-        or "how can you help me" in q
+        or "how can you help" in q
     ):
-
         return (
             "# 🤖 CampusMate AI\n\n"
 
-            "### 👤 Sufiyaan\n\n"
+            "### 👤 About Sufiyaan\n"
             "- Who is Sufiyaan?\n"
-            "- Tell me about Sufiyaan\n"
             "- What is he studying?\n"
-            "- What is his qualification?\n"
+            "- What qualification does he have?\n"
             "- Which college does he attend?\n"
             "- What year is he in?\n"
             "- When will he graduate?\n"
@@ -1429,70 +1239,56 @@ def get_reply(question):
             "- What are his skills?\n"
             "- What technologies does he know?\n"
             "- What programming languages does he know?\n"
-            "- What are his projects?\n"
+            "- What projects has he built?\n"
             "- What is his career goal?\n\n"
 
-            "### 🤖 CampusMate\n\n"
-            "- What is CampusMate?\n"
-            "- What does CampusMate do?\n"
+            "### 🤖 CampusMate\n"
+            "- What is CampusMate AI?\n"
             "- Who created CampusMate?\n"
-            "- Explain the CampusMate AI project.\n"
-            "- How does CampusMate work?\n\n"
+            "- How does CampusMate work?\n"
+            "- What technologies were used?\n"
+            "- Explain the CampusMate project.\n\n"
 
-            "### 🎓 College\n\n"
-            "- College timings\n"
-            "- Library\n"
-            "- Attendance\n"
-            "- Fees\n"
-            "- Placement\n"
-            "- Principal\n"
-            "- Canteen\n"
-            "- Holidays\n\n"
-
-            "### 📚 Study\n\n"
-            "- AI\n"
-            "- Machine Learning\n"
-            "- Deep Learning\n"
-            "- Python\n"
-            "- Java\n"
-            "- SQL\n"
-            "- DBMS\n"
-            "- Operating System\n"
-            "- Data Structures\n"
-            "- Algorithms\n"
-            "- HTML\n"
-            "- CSS\n"
-            "- JavaScript"
+            "### 📚 Computer Science\n"
+            "- Explain AI\n"
+            "- Explain Machine Learning\n"
+            "- Explain Deep Learning\n"
+            "- Explain Python\n"
+            "- Explain Java\n"
+            "- Explain SQL\n"
+            "- Explain DBMS\n"
+            "- Explain Operating Systems\n"
+            "- Explain Data Structures\n"
+            "- Explain Algorithms\n"
+            "- Explain HTML / CSS / JavaScript"
         )
 
-
     # =====================================================
-    # 🔄 USEFUL FALLBACK
+    # 🔄 SMART FALLBACK
     # =====================================================
 
     return (
         "🤖 **CampusMate AI**\n\n"
 
-        "I can help you with questions about **Sufiyaan, his "
-        "education, skills, projects, CampusMate AI, college "
-        "information and Computer Science topics.**\n\n"
+        "I can help with **Sufiyaan's profile, education, "
+        "qualification, skills, technologies, projects, CampusMate AI, "
+        "college information and Computer Science topics.**\n\n"
 
-        "Try asking something like:\n\n"
+        "Try asking:\n\n"
 
-        "- 🎓 What is Sufiyaan currently studying?\n"
+        "- 🎓 What is Sufiyaan studying?\n"
         "- 📚 What qualification does he have?\n"
         "- 🏫 Which college does he attend?\n"
         "- 📊 What is his CGPA?\n"
-        "- 🛠️ What skills does he have?\n"
+        "- 🛠️ What are his skills?\n"
         "- 💻 What technologies does he know?\n"
         "- 🚀 What projects has he built?\n"
         "- 🎯 What is his career goal?\n"
         "- 🤖 What is CampusMate AI?\n"
-        "- 🧠 Explain Machine Learning\n"
-        "- 🐍 Why is Python popular?\n"
-        "- 💻 What does an Operating System do?\n\n"
+        "- 🧠 Explain AI\n"
+        "- 📚 Explain Machine Learning\n\n"
 
-        "You can also type **help** to see the available topics."
+        "Type **help** to see more topics."
     )
 
 
@@ -1503,18 +1299,12 @@ def get_reply(question):
 question = st.chat_input("Ask me anything...")
 
 
-# =========================================================
-# PROCESS QUESTION
-# =========================================================
-
 if question:
 
-    st.session_state.messages.append(
-        {
-            "role": "user",
-            "content": question
-        }
-    )
+    st.session_state.messages.append({
+        "role": "user",
+        "content": question
+    })
 
     with st.chat_message("user"):
         st.markdown(question)
@@ -1524,9 +1314,7 @@ if question:
     with st.chat_message("assistant"):
         st.markdown(reply)
 
-    st.session_state.messages.append(
-        {
-            "role": "assistant",
-            "content": reply
-        }
-    )
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": reply
+    })
