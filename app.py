@@ -32,10 +32,93 @@ if question:
     q = question.lower().strip()
 
     # =========================================================
-    # 🤖 CAMPUSMATE
+    # 🤖 CAMPUSMATE AI PROJECT EXPLANATION
     # =========================================================
 
     if (
+        "explain campusmate ai project" in q
+        or "explain campusmate project" in q
+        or "describe campusmate ai project" in q
+        or "describe campusmate project" in q
+        or "tell me about campusmate ai project" in q
+        or "tell me about campusmate project" in q
+        or "how does campusmate ai work" in q
+        or "how does campusmate work" in q
+        or "campusmate project explanation" in q
+    ):
+        reply = """
+## 🤖 CampusMate AI — College Assistant & Study Buddy
+
+**CampusMate AI** is a Python and Streamlit-based college assistant and
+study-buddy chatbot created by **Syed Sufiyaan**.
+
+### 🎯 Objective
+
+The main goal of CampusMate AI is to provide students with quick and
+simple answers to common college, study, programming, and computer
+science questions.
+
+### 🛠 Technologies Used
+
+- 🐍 **Python** — Core programming language
+- 🎈 **Streamlit** — Used to create the interactive web application
+
+### ⚙️ How It Works
+
+CampusMate takes a user's question through the chat interface and
+processes the text using programmed question-matching logic.
+
+It identifies keywords or phrases in the question and selects the
+relevant response from its knowledge base.
+
+### 📚 Knowledge Areas
+
+- 🎓 College information
+- 🤖 Artificial Intelligence
+- 🧠 Machine Learning
+- 🧠 Deep Learning
+- 🐍 Python
+- ☕ Java
+- 🗄 SQL & DBMS
+- 💻 Operating Systems
+- 📂 Data Structures
+- ⚙️ Algorithms
+- 🌐 HTML, CSS and JavaScript
+- 🎵 Project information
+
+### 💡 Main Features
+
+- Interactive chat interface
+- College-related information
+- Technical study assistance
+- Project explanations
+- Help menu
+- Session chat history
+- Public web application
+
+### 🚀 Deployment
+
+The application is deployed using **Streamlit Community Cloud**.
+
+🌐 **Live Demo:**  
+https://campusmatee.streamlit.app
+
+### 👨‍💻 Developer
+
+**Syed Sufiyaan**  
+Diploma in Computer Science  
+M.S. Ramaiah
+
+CampusMate AI was built as a practical project to demonstrate Python
+programming, web application development, chatbot logic, and
+problem-solving.
+"""
+
+    # =========================================================
+    # 🤖 GENERAL CAMPUSMATE
+    # =========================================================
+
+    elif (
         "what is campusmate" in q
         or "what is campus mate" in q
         or "tell me about campusmate" in q
@@ -48,7 +131,8 @@ if question:
         reply = """
 ### 🤖 CampusMate AI
 
-**CampusMate AI** is a College Assistant and Study Buddy created to help students with college-related and technical questions.
+**CampusMate AI** is a College Assistant and Study Buddy created to
+help students with college-related and technical questions.
 
 It can provide information about:
 
@@ -66,7 +150,8 @@ It can provide information about:
 
 CampusMate AI is built using **Python and Streamlit**.
 
-🌐 **Live Demo:** [campusmatee.streamlit.app](https://campusmatee.streamlit.app)
+🌐 **Live Demo:**  
+https://campusmatee.streamlit.app
 """
 
     # =========================================================
@@ -85,7 +170,8 @@ CampusMate AI is built using **Python and Streamlit**.
         reply = """
 ### 👨‍💻 Syed Sufiyaan
 
-**Syed Sufiyaan** is a Computer Science Diploma student at **M.S. Ramaiah**.
+**Syed Sufiyaan** is a Computer Science Diploma student at
+**M.S. Ramaiah**.
 
 - 🎓 Course: Diploma in Computer Science
 - 📚 Year: 3rd Year
@@ -100,7 +186,8 @@ He has built projects including:
 - 🤖 **CampusMate AI — College Assistant & Study Buddy**
 - 🎵 **Audio-Synchronized Lyrics Animation**
 
-He is interested in Python, AI/ML, software development and building practical projects.
+He is interested in Python, AI/ML, software development and building
+practical projects.
 """
 
     # =========================================================
@@ -141,7 +228,8 @@ He is interested in Python, AI/ML, software development and building practical p
         reply = """
 ### 🎵 Audio-Synchronized Lyrics Animation
 
-This is a Python project that plays an MP3 audio file while displaying synchronized lyrics.
+This is a Python project that plays an MP3 audio file while displaying
+synchronized lyrics.
 
 Features include:
 
@@ -152,7 +240,8 @@ Features include:
 - 🎨 ANSI terminal colors
 - ✅ Lyric/timestamp mismatch validation
 
-The project uses Python timing logic to keep the displayed lyrics synchronized with the audio.
+The project uses Python timing logic to keep the displayed lyrics
+synchronized with the audio.
 """
 
     # =========================================================
@@ -179,14 +268,22 @@ It is built using:
 
 The project is designed as a college assistant and study buddy.
 
-🌐 **Live Demo:** [campusmatee.streamlit.app](https://campusmatee.streamlit.app)
+🌐 **Live Demo:**  
+https://campusmatee.streamlit.app
 """
 
     # =========================================================
     # 👋 GREETINGS
     # =========================================================
 
-    elif q in ["hello", "hi", "hey", "hii", "hiii", "hello campusmate"]:
+    elif q in [
+        "hello",
+        "hi",
+        "hey",
+        "hii",
+        "hiii",
+        "hello campusmate"
+    ]:
         reply = "👋 Hello! I am CampusMate AI. How can I help you today?"
 
     elif "how are you" in q:
@@ -205,7 +302,11 @@ The project is designed as a college assistant and study buddy.
     # 🎓 COLLEGE
     # =========================================================
 
-    elif "college timing" in q or "college timings" in q or "college time" in q:
+    elif (
+        "college timing" in q
+        or "college timings" in q
+        or "college time" in q
+    ):
         reply = "🏫 College timings are 9:00 AM to 4:00 PM."
 
     elif "library" in q:
@@ -237,35 +338,50 @@ The project is designed as a college assistant and study buddy.
         reply = """
 ### 🧠 Deep Learning
 
-Deep Learning is a subset of Machine Learning that uses neural networks with multiple layers.
+Deep Learning is a subset of Machine Learning that uses neural
+networks with multiple layers.
 """
 
-    elif "machine learning" in q or q == "ml" or "what is ml" in q:
+    elif (
+        "machine learning" in q
+        or q == "ml"
+        or "what is ml" in q
+    ):
         reply = """
 ### 📚 Machine Learning
 
-Machine Learning is a branch of AI in which computers learn patterns from data without being explicitly programmed for every task.
+Machine Learning is a branch of AI in which computers learn patterns
+from data without being explicitly programmed for every task.
 """
 
-    elif "artificial intelligence" in q or q == "ai" or "what is ai" in q:
+    elif (
+        "artificial intelligence" in q
+        or q == "ai"
+        or "what is ai" in q
+    ):
         reply = """
 ### 🤖 Artificial Intelligence
 
-Artificial Intelligence (AI) is a branch of computer science that enables machines to perform tasks that normally require human intelligence, such as learning, reasoning, problem solving and decision making.
+Artificial Intelligence (AI) is a branch of computer science that
+enables machines to perform tasks that normally require human
+intelligence, such as learning, reasoning, problem solving and
+decision making.
 """
 
     elif "python" in q:
         reply = """
 ### 🐍 Python
 
-Python is a high-level programming language widely used in AI, Data Science, Automation and Web Development.
+Python is a high-level programming language widely used in AI,
+Data Science, Automation and Web Development.
 """
 
     elif "java" in q:
         reply = """
 ### ☕ Java
 
-Java is an object-oriented programming language used for desktop, Android and enterprise applications.
+Java is an object-oriented programming language used for desktop,
+Android and enterprise applications.
 """
 
     elif "sql" in q:
@@ -286,11 +402,16 @@ DBMS stands for Database Management System.
 It helps users store, organize and retrieve data efficiently.
 """
 
-    elif "operating system" in q or q == "os" or "what is os" in q:
+    elif (
+        "operating system" in q
+        or q == "os"
+        or "what is os" in q
+    ):
         reply = """
 ### 💻 Operating System
 
-An Operating System manages computer hardware and software resources and provides services for applications.
+An Operating System manages computer hardware and software resources
+and provides services for applications.
 """
 
     elif "data structure" in q:
@@ -311,7 +432,8 @@ Examples:
         reply = """
 ### ⚙️ Algorithm
 
-An algorithm is a step-by-step procedure used to solve a problem or perform a task.
+An algorithm is a step-by-step procedure used to solve a problem or
+perform a task.
 """
 
     elif "html" in q:
@@ -339,18 +461,22 @@ An algorithm is a step-by-step procedure used to solve a problem or perform a ta
 I can answer questions about:
 
 ### 👤 Sufiyaan
+
 - Who is Sufiyaan?
 - What are Sufiyaan's skills?
 - What projects has Sufiyaan built?
 - What is Sufiyaan's career goal?
 
 ### 🤖 CampusMate
+
 - What is CampusMate?
 - What does CampusMate do?
 - Who created CampusMate?
 - How was CampusMate made?
+- Explain the CampusMate AI project.
 
 ### 🎓 College
+
 - College timings
 - Library
 - Attendance
@@ -361,6 +487,7 @@ I can answer questions about:
 - Holidays
 
 ### 📚 Study
+
 - AI
 - Machine Learning
 - Deep Learning
@@ -376,12 +503,13 @@ I can answer questions about:
 - JavaScript
 
 ### 🎵 Projects
+
 - Lyrics synchronization project
 - CampusMate AI project
 """
 
     # =========================================================
-    # ❌ UNKNOWN
+    # ❌ UNKNOWN QUESTION
     # =========================================================
 
     else:
@@ -400,7 +528,7 @@ Try asking me about:
 • Operating Systems  
 • Data Structures  
 • Projects  
-• Exams and study topics  
+• Study topics  
 
 Type **help** to see what I can do.
 """
