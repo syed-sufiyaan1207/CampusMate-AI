@@ -1,2 +1,4 @@
 streamlit>=1.51.0
 google-genai
+
+-e ./campusmate_ui
