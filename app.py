@@ -10,7 +10,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# Hide Streamlit chrome because the React component owns the application UI.
 st.markdown(
     """
     <style>
@@ -37,19 +36,27 @@ result = campusmate_ui(
 submitted = getattr(result, "submitted_prompt", None) if result else None
 clear_requested = getattr(result, "clear_requested", None) if result else None
 
+# These are trigger values: each event is processed once and then resets.
 if clear_requested:
     st.session_state.messages = []
+    st.session_state.pop("last_processed_request_id", None)
     st.rerun()
 
 if submitted and submitted.get("text"):
     request_id = submitted.get("id")
-    last_processed = st.session_state.get("last_processed_request_id")
 
-    if request_id != last_processed:
+    if request_id != st.session_state.get("last_processed_request_id"):
         question = submitted["text"]
         st.session_state.last_processed_request_id = request_id
-        st.session_state.messages.append({"role": "user", "content": question})
+
+        # Store the user message once. backend.py uses this history directly.
+        st.session_state.messages.append(
+            {"role": "user", "content": question}
+        )
 
         answer = get_gemini_response(question)
-        st.session_state.messages.append({"role": "assistant", "content": answer})
+        st.session_state.messages.append(
+            {"role": "assistant", "content": answer}
+        )
+
         st.rerun()

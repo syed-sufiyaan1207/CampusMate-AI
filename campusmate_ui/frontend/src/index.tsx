@@ -10,35 +10,32 @@ import CampusMate, {
 } from "./CampusMate"
 import "./styles.css"
 
-const reactRoots: WeakMap<FrontendRendererArgs["parentElement"], Root> = new WeakMap()
-
 const CampusMateRoot: FrontendRenderer<
   CampusMateStateShape,
   CampusMateDataShape
-> = (args) => {
-  const { data, parentElement, setStateValue } = args
-  const rootElement = parentElement.querySelector(".react-root")
+> = (args: FrontendRendererArgs<CampusMateStateShape, CampusMateDataShape>) => {
+  const { data, parentElement, setStateValue, setTriggerValue } = args
+  let reactRoot = (parentElement as HTMLElement & { __campusMateRoot?: Root }).__campusMateRoot
 
-  if (!rootElement) throw new Error("CampusMate React root not found")
-
-  let reactRoot = reactRoots.get(parentElement)
   if (!reactRoot) {
+    const rootElement = parentElement.querySelector(".react-root") as HTMLElement
     reactRoot = createRoot(rootElement)
-    reactRoots.set(parentElement, reactRoot)
+    ;(parentElement as HTMLElement & { __campusMateRoot?: Root }).__campusMateRoot = reactRoot
   }
 
   reactRoot.render(
     <StrictMode>
-      <CampusMate {...data} setStateValue={setStateValue} />
+      <CampusMate
+        {...data}
+        setStateValue={setStateValue}
+        setTriggerValue={setTriggerValue}
+      />
     </StrictMode>,
   )
 
   return () => {
-    const currentRoot = reactRoots.get(parentElement)
-    if (currentRoot) {
-      currentRoot.unmount()
-      reactRoots.delete(parentElement)
-    }
+    reactRoot?.unmount()
+    ;(parentElement as HTMLElement & { __campusMateRoot?: Root }).__campusMateRoot = undefined
   }
 }
 

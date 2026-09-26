@@ -1,12 +1,15 @@
-﻿"""CampusMate AI React + Streamlit custom component."""
+"""CampusMate AI React + Streamlit custom component."""
 
 import streamlit as st
+
 _COMPONENT = st.components.v2.component(
     "campusmate-ui.campusmate_ui",
     js="index-*.js",
     css="index-*.css",
     html='<div class="react-root"></div>',
 )
+
+
 def campusmate_ui(
     *,
     messages,
@@ -15,12 +18,10 @@ def campusmate_ui(
     model_name="gemini-3.1-flash-lite",
     key="campusmate-ui",
 ):
-    """Render the CampusMate React UI and return interaction state."""
+    """Render CampusMate React UI and expose one-shot actions as triggers."""
     return _COMPONENT(
         key=key,
         default={
-            "submitted_prompt": None,
-            "clear_requested": None,
             "theme": "dark",
         },
         data={
