@@ -7,3 +7,7 @@ node_modules/
 .env.*
 
 *.egg-info/
+
+.streamlit/secrets.toml
+
+campusmate_ui/frontend/src/.idea/

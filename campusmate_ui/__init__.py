@@ -23,6 +23,7 @@ def campusmate_ui(
         key=key,
         default={
             "theme": "dark",
+            "uploaded_file": None,
         },
         data={
             "messages": messages,
@@ -31,6 +32,8 @@ def campusmate_ui(
             "modelName": model_name,
         },
         on_submitted_prompt_change=lambda: None,
+        on_file_uploaded_change=lambda: None,
+        on_uploaded_file_change=lambda: None,
         on_clear_requested_change=lambda: None,
         on_theme_change=lambda: None,
     )

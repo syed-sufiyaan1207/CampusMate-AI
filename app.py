@@ -1,11 +1,26 @@
-﻿import streamlit as st
+import streamlit as st
+
+# =========================
+# CREATOR ACCESS
+# =========================
 
 MAINTENANCE_MODE = False
 
-if MAINTENANCE_MODE:
+CREATOR_EMAIL = str(
+    st.secrets.get("CREATOR_EMAIL", "")
+).strip().lower()
+
+
+creator_logged_in = (
+    bool(getattr(st.user, "is_logged_in", False))
+    and str(getattr(st.user, "email", "")).strip().lower()
+    == CREATOR_EMAIL
+)
+
+if MAINTENANCE_MODE and not creator_logged_in:
     st.set_page_config(
-        page_title="CampusMate AI — Maintenance",
-        page_icon="🎓",
+        page_title="CampusMate AI Ã¢â‚¬â€ Maintenance",
+        page_icon="??",
         layout="centered",
     )
 
@@ -73,10 +88,10 @@ if MAINTENANCE_MODE:
         unsafe_allow_html=True,
     )
 
-    st.markdown("🎓", unsafe_allow_html=True)
+    st.markdown("??", unsafe_allow_html=True)
 
     st.markdown(
-        '<div class="maintenance-status">🟠 &nbsp; CAMPUSMATE · MAINTENANCE</div>',
+        '<div class="maintenance-status">?? &nbsp; CAMPUSMATE Ã‚Â· MAINTENANCE</div>',
         unsafe_allow_html=True,
     )
 
@@ -104,13 +119,19 @@ if MAINTENANCE_MODE:
             font-size:13px;
         ">
             <strong style="color:#d4d4d8;">CampusMate AI</strong>
-            · Your college study buddy
+            Ã‚Â· Your college study buddy
         </div>
         """,
         unsafe_allow_html=True,
     )
 
     st.markdown("</div>", unsafe_allow_html=True)
+
+    st.button(
+        "Creator access",
+        on_click=st.login,
+        type="secondary",
+    )
 
     st.stop()
 
@@ -134,7 +155,7 @@ from campusmate_ui import campusmate_ui
 
 st.set_page_config(
     page_title="CampusMate AI",
-    page_icon="🎓",
+    page_icon="??",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -363,7 +384,7 @@ def campusmate_chat():
 
             elif event == "error":
                 st.session_state.stream_buffer = (
-                    "⚠️ **Gemini error:**\n\n"
+                    "?? **Gemini error:**\n\n"
                     f"```text\n{value}\n```"
                 )
 
