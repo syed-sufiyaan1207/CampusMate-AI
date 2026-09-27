@@ -32,12 +32,18 @@ export type ChatMessage = {
 }
 
 export type CampusMateStateShape = {
-  submitted_prompt: {
+  submitted_prompt: { id: string; text: string } | null
+  file_uploaded: {
     id: string
-    text: string
-    file_name?: string
-    file_data?: string
-    file_type?: string
+    name: string
+    data: string
+    type: string
+  } | null
+  uploaded_file: {
+    id: string
+    name: string
+    data: string
+    type: string
   } | null
   clear_requested: string | null
   theme: "light" | "dark"
@@ -261,7 +267,7 @@ const CampusMate = ({
   const sendPrompt = (prompt: string) => {
     const text = prompt.trim()
 
-    if (!text || isProcessing) return
+    if ((!text && !attachedFile) || isProcessing) return
 
     setInput("")
     setSearch("")
@@ -270,12 +276,10 @@ const CampusMate = ({
     setTriggerValue("submitted_prompt", {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       text,
-      file_name: attachedFile?.name,
-      file_data: attachedFile?.data,
-      file_type: attachedFile?.type,
+      file_name: attachedFile?.name ?? null,
+      file_data: attachedFile?.data ?? null,
+      file_type: attachedFile?.type ?? null,
     })
-
-    setAttachedFile(null)
   }
 
   const handleFileSelect = (
@@ -312,11 +316,21 @@ const CampusMate = ({
 
       if (typeof result !== "string") return
 
-      setAttachedFile({
+      const filePayload = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         name: file.name,
         data: result,
         type: isPdf ? "application/pdf" : "text/plain",
+      }
+
+      setAttachedFile({
+        name: filePayload.name,
+        data: filePayload.data,
+        type: filePayload.type,
       })
+
+      setStateValue("uploaded_file", filePayload)
+      setTriggerValue("file_uploaded", filePayload)
     }
 
     if (isPdf) {
@@ -1086,7 +1100,10 @@ const CampusMate = ({
                 <span>{attachedFile.name}</span>
                 <button
                   type="button"
-                  onClick={() => setAttachedFile(null)}
+                  onClick={() => {
+                    setAttachedFile(null)
+                    setStateValue("uploaded_file", null)
+                  }}
                   style={{
                     border: "none",
                     background: "transparent",
@@ -1136,9 +1153,10 @@ const CampusMate = ({
 
               <button
                 className="send-button"
-                type="submit"
+                type="button"
+                onClick={() => sendPrompt(input)}
                 disabled={
-                  !input.trim() || isProcessing
+                  (!input.trim() && !attachedFile) || isProcessing
                 }
                 aria-label="Send"
               >

@@ -62,11 +62,9 @@ def _build_conversation(messages):
     return conversation
 
 
-def stream_gemini_response(messages, file_context=None):
-    """Yield Gemini response text as it is generated."""
+def stream_gemini_response(messages, file_context=None, uploaded_file=None):
     conversation = _build_conversation(messages)
     last_error = None
-
     system_instruction = KNOWLEDGE_BASE
 
     if file_context:
@@ -85,9 +83,45 @@ def stream_gemini_response(messages, file_context=None):
         yielded_text = False
 
         try:
+            model_contents = list(conversation)
+
+            if uploaded_file and uploaded_file.get("data"):
+                import base64
+
+                raw_data = uploaded_file["data"]
+
+                if "," in raw_data:
+                    _, raw_data = raw_data.split(",", 1)
+
+                file_bytes = base64.b64decode(raw_data)
+
+                user_text = uploaded_file.get("text", "").strip()
+
+                if not user_text:
+                    user_text = (
+                        "Analyze the uploaded document and explain its "
+                        "main contents clearly."
+                    )
+
+                model_contents.append(
+                    types.Content(
+                        role="user",
+                        parts=[
+                            types.Part.from_bytes(
+                                data=file_bytes,
+                                mime_type=uploaded_file.get(
+                                    "type",
+                                    "application/pdf",
+                                ),
+                            ),
+                            types.Part(text=user_text),
+                        ],
+                    )
+                )
+
             response_stream = client.models.generate_content_stream(
                 model=MODEL_NAME,
-                contents=conversation,
+                contents=model_contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     max_output_tokens=1200,
@@ -95,11 +129,11 @@ def stream_gemini_response(messages, file_context=None):
             )
 
             for chunk in response_stream:
-                text = getattr(chunk, "text", None)
+                chunk_text = getattr(chunk, "text", None)
 
-                if text:
+                if chunk_text:
                     yielded_text = True
-                    yield text
+                    yield chunk_text
 
             if not yielded_text:
                 yield (
@@ -111,32 +145,17 @@ def stream_gemini_response(messages, file_context=None):
 
         except Exception as e:
             last_error = e
-            error_text = str(e)
 
             if yielded_text:
-                yield (
-                    "\n\n⚠️ **Gemini connection interrupted.** "
-                    "Please try again."
-                )
+                yield "\n\n[Connection interrupted. Please try again.]"
                 return
 
-            if "503" in error_text or "UNAVAILABLE" in error_text:
-                time.sleep(2 ** attempt)
+            if attempt < 2:
+                time.sleep(1.0)
                 continue
 
-            yield (
-                "⚠️ **Gemini error:**\n\n"
-                f"```text\n{error_text}\n```"
-            )
+            yield f"Sorry, I couldn't process that request: {e}"
             return
-
-    yield (
-        "⚠️ Gemini is temporarily unavailable right now.\n\n"
-        "I tried multiple times, but the Gemini service is currently busy "
-        "or timed out.\n\n"
-        "Technical error:\n"
-        f"```text\n{str(last_error)}\n```"
-    )
 
 
 def get_gemini_response(user_question):

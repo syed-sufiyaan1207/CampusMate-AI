@@ -177,11 +177,13 @@ def run_gemini_stream(
     messages_snapshot,
     output_queue,
     file_context=None,
+    uploaded_file=None,
 ):
     try:
         for chunk in stream_gemini_response(
             messages_snapshot,
             file_context=file_context,
+            uploaded_file=uploaded_file,
         ):
             output_queue.put(("chunk", chunk))
     except Exception as e:
@@ -256,17 +258,22 @@ def campusmate_chat():
 
     submitted = getattr(result, "submitted_prompt", None) if result else None
 
-    file_context = None
+    submitted_file = None
 
-    if submitted:
-        file_name = submitted.get("file_name")
-        file_data = submitted.get("file_data")
+    if submitted and submitted.get("file_data"):
+        submitted_file = {
+            "name": submitted.get("file_name"),
+            "data": submitted.get("file_data"),
+            "type": submitted.get(
+                "file_type",
+                "application/pdf",
+            ),
+            "text": submitted.get("text", ""),
+        }
 
-        if file_name and file_data:
-            file_context = extract_uploaded_file(
-                file_name,
-                file_data,
-            )
+    file_context = st.session_state.get(
+        "uploaded_file_context"
+    )
 
     clear_requested = (
         getattr(result, "clear_requested", None)
@@ -282,7 +289,7 @@ def campusmate_chat():
         st.session_state.last_processed_request_id = None
         return
 
-    if submitted and submitted.get("text"):
+    if submitted and (submitted.get("text") or submitted_file):
         request_id = submitted.get("id")
 
         if (
@@ -290,7 +297,10 @@ def campusmate_chat():
             and request_id != st.session_state.last_processed_request_id
             and st.session_state.stream_queue is None
         ):
-            question = submitted["text"]
+            question = submitted.get("text", "").strip()
+
+            if not question and submitted_file:
+                question = "Analyze the uploaded file and explain its contents clearly."
 
             st.session_state.last_processed_request_id = request_id
             st.session_state.stream_request_id = request_id
@@ -316,6 +326,7 @@ def campusmate_chat():
                 messages_snapshot,
                 output_queue,
                 file_context,
+                submitted_file,
             )
 
     output_queue = st.session_state.stream_queue

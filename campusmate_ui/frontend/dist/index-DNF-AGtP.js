@@ -14854,13 +14854,13 @@ var jd = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 		return t ? e.filter((e) => e.content.toLowerCase().includes(t)) : e;
 	}, [e, m]), ie = (e) => {
 		let t = e.trim();
-		t && !ne && (d(""), h(""), w(!0), a("submitted_prompt", {
+		!t && !f || ne || (d(""), h(""), w(!0), a("submitted_prompt", {
 			id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
 			text: t,
-			file_name: f?.name,
-			file_data: f?.data,
-			file_type: f?.type
-		}), p(null));
+			file_name: f?.name ?? null,
+			file_data: f?.data ?? null,
+			file_type: f?.type ?? null
+		}));
 	}, ae = (e) => {
 		let t = e.target.files?.[0];
 		if (!t) return;
@@ -14873,15 +14873,22 @@ var jd = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 			window.alert("Please choose a PDF or TXT file."), e.target.value = "";
 			return;
 		}
-		let i = new FileReader();
-		i.onload = () => {
-			let e = i.result;
-			typeof e == "string" && p({
+		let o = new FileReader();
+		o.onload = () => {
+			let e = o.result;
+			if (typeof e != "string") return;
+			let r = {
+				id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
 				name: t.name,
 				data: e,
 				type: n ? "application/pdf" : "text/plain"
-			});
-		}, i.readAsDataURL(t), e.target.value = "";
+			};
+			p({
+				name: r.name,
+				data: r.data,
+				type: r.type
+			}), i("uploaded_file", r), a("file_uploaded", r);
+		}, o.readAsDataURL(t), e.target.value = "";
 	}, oe = (e) => {
 		e.preventDefault(), ie(u);
 	}, se = () => {
@@ -15453,7 +15460,9 @@ var jd = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 										/* @__PURE__ */ (0, V.jsx)("span", { children: f.name }),
 										/* @__PURE__ */ (0, V.jsx)("button", {
 											type: "button",
-											onClick: () => p(null),
+											onClick: () => {
+												p(null), i("uploaded_file", null);
+											},
 											style: {
 												border: "none",
 												background: "transparent",
@@ -15488,8 +15497,9 @@ var jd = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 										}),
 										/* @__PURE__ */ (0, V.jsx)("button", {
 											className: "send-button",
-											type: "submit",
-											disabled: !u.trim() || ne,
+											type: "button",
+											onClick: () => ie(u),
+											disabled: !u.trim() && !f || ne,
 											"aria-label": "Send",
 											children: /* @__PURE__ */ (0, V.jsx)(md, { size: 17 })
 										})
