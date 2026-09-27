@@ -1,5 +1,7 @@
-import streamlit as st
+﻿import streamlit as st
+
 MAINTENANCE_MODE = True
+
 if MAINTENANCE_MODE:
     st.set_page_config(
         page_title="CampusMate AI — Maintenance",
@@ -10,133 +12,112 @@ if MAINTENANCE_MODE:
     st.markdown(
         """
         <style>
-            #MainMenu, footer, header {
-                visibility: hidden;
-            }
+        #MainMenu, footer, header {
+            visibility: hidden;
+        }
 
-            [data-testid="stAppViewContainer"] {
-                background:
-                    radial-gradient(circle at 50% 35%,
-                        rgba(124, 58, 237, 0.16),
-                        transparent 32%),
-                    #09090b;
-            }
+        [data-testid="stAppViewContainer"] {
+            background: #09090b;
+        }
 
-            .maintenance {
-                min-height: 82vh;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                text-align: center;
-                font-family: Inter, system-ui, sans-serif;
-                padding: 24px;
-            }
+        .block-container {
+            max-width: 760px;
+            padding-top: 15vh;
+        }
 
-            .orb {
-                width: 88px;
-                height: 88px;
-                border-radius: 28px;
-                display: grid;
-                place-items: center;
-                font-size: 38px;
-                margin-bottom: 28px;
-                background: linear-gradient(135deg, #7c3aed, #2563eb);
-                box-shadow:
-                    0 0 45px rgba(124, 58, 237, 0.35),
-                    0 0 90px rgba(37, 99, 235, 0.15);
-                animation: float 3s ease-in-out infinite;
-            }
+        .maintenance-box {
+            text-align: center;
+        }
 
-            .status {
-                display: inline-flex;
-                align-items: center;
-                gap: 8px;
-                padding: 7px 12px;
-                border: 1px solid rgba(255,255,255,.10);
-                border-radius: 999px;
-                background: rgba(255,255,255,.04);
-                color: #a1a1aa;
-                font-size: 12px;
-                letter-spacing: .08em;
-                text-transform: uppercase;
-                margin-bottom: 18px;
-            }
+        .maintenance-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
 
-            .status-dot {
-                width: 7px;
-                height: 7px;
-                border-radius: 50%;
-                background: #f59e0b;
-                box-shadow: 0 0 12px rgba(245,158,11,.7);
-            }
+        .maintenance-title {
+            color: #fafafa;
+            font-size: 44px;
+            font-weight: 750;
+            letter-spacing: -1.5px;
+            margin-bottom: 15px;
+        }
 
-            h1 {
-                color: #fafafa;
-                font-size: clamp(32px, 5vw, 52px);
-                margin: 0 0 14px;
-                letter-spacing: -0.04em;
-            }
+        .maintenance-text {
+            color: #a1a1aa;
+            font-size: 17px;
+            line-height: 1.7;
+        }
 
-            .subtitle {
-                color: #a1a1aa;
-                max-width: 560px;
-                font-size: 16px;
-                line-height: 1.7;
-                margin: 0;
-            }
+        .maintenance-status {
+            display: inline-block;
+            padding: 8px 15px;
+            border-radius: 999px;
+            background: #18181b;
+            border: 1px solid #27272a;
+            color: #a1a1aa;
+            font-size: 12px;
+            letter-spacing: 1px;
+            margin-bottom: 25px;
+        }
 
-            .brand {
-                margin-top: 34px;
-                color: #71717a;
-                font-size: 13px;
-            }
-
-            .brand strong {
-                color: #d4d4d8;
-            }
-
-            @keyframes float {
-                0%, 100% {
-                    transform: translateY(0);
-                }
-                50% {
-                    transform: translateY(-8px);
-                }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                .orb {
-                    animation: none;
-                }
-            }
+        .maintenance-status span {
+            color: #f59e0b;
+        }
         </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
-        <div class="maintenance">
-            <div class="orb">🎓</div>
+    st.markdown(
+        '<div class="maintenance-box">',
+        unsafe_allow_html=True,
+    )
 
-            <div class="status">
-                <span class="status-dot"></span>
-                CampusMate · Maintenance
-            </div>
+    st.markdown("🎓", unsafe_allow_html=True)
 
-            <h1>We’re upgrading CampusMate.</h1>
+    st.markdown(
+        '<div class="maintenance-status">🟠 &nbsp; CAMPUSMATE · MAINTENANCE</div>',
+        unsafe_allow_html=True,
+    )
 
-            <p class="subtitle">
-                CampusMate is currently under maintenance while we work on
-                improvements behind the scenes. We’ll be back soon with a
-                faster and better experience.
-            </p>
+    st.markdown(
+        '<div class="maintenance-title">We\'re upgrading CampusMate.</div>',
+        unsafe_allow_html=True,
+    )
 
-            <div class="brand">
-                <strong>CampusMate AI</strong> · Your college study buddy
-            </div>
+    st.markdown(
+        """
+        <div class="maintenance-text">
+            CampusMate is currently under maintenance while we work on
+            improvements behind the scenes.<br>
+            We'll be back soon with a faster and better experience.
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+    st.markdown(
+        """
+        <div style="
+            margin-top:35px;
+            color:#71717a;
+            font-size:13px;
+        ">
+            <strong style="color:#d4d4d8;">CampusMate AI</strong>
+            · Your college study buddy
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("</div>", unsafe_allow_html=True)
+
     st.stop()
+
+
+# =========================
+# NORMAL CAMPUSMATE APP
+# =========================
 
 from backend import get_gemini_response
 from campusmate_ui import campusmate_ui
@@ -151,11 +132,26 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-        #MainMenu, footer, header { visibility: hidden; }
-        [data-testid="stAppViewContainer"] { padding: 0; }
-        [data-testid="stMainBlockContainer"] { padding: 0; max-width: none; }
-        [data-testid="stVerticalBlock"] { gap: 0; }
-        iframe { border: 0 !important; }
+        #MainMenu, footer, header {
+            visibility: hidden;
+        }
+
+        [data-testid="stAppViewContainer"] {
+            padding: 0;
+        }
+
+        [data-testid="stMainBlockContainer"] {
+            padding: 0;
+            max-width: none;
+        }
+
+        [data-testid="stVerticalBlock"] {
+            gap: 0;
+        }
+
+        iframe {
+            border: 0 !important;
+        }
     </style>
     """,
     unsafe_allow_html=True,
@@ -174,7 +170,6 @@ result = campusmate_ui(
 submitted = getattr(result, "submitted_prompt", None) if result else None
 clear_requested = getattr(result, "clear_requested", None) if result else None
 
-# These are trigger values: each event is processed once and then resets.
 if clear_requested:
     st.session_state.messages = []
     st.session_state.pop("last_processed_request_id", None)
@@ -182,19 +177,26 @@ if clear_requested:
 
 if submitted and submitted.get("text"):
     request_id = submitted.get("id")
+    last_processed = st.session_state.get("last_processed_request_id")
 
-    if request_id != st.session_state.get("last_processed_request_id"):
+    if request_id != last_processed:
         question = submitted["text"]
         st.session_state.last_processed_request_id = request_id
 
-        # Store the user message once. backend.py uses this history directly.
         st.session_state.messages.append(
-            {"role": "user", "content": question}
+            {
+                "role": "user",
+                "content": question,
+            }
         )
 
         answer = get_gemini_response(question)
+
         st.session_state.messages.append(
-            {"role": "assistant", "content": answer}
+            {
+                "role": "assistant",
+                "content": answer,
+            }
         )
 
         st.rerun()
