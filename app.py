@@ -4,7 +4,7 @@ import streamlit as st
 # CREATOR ACCESS
 # =========================
 
-MAINTENANCE_MODE = False
+MAINTENANCE_MODE = True
 
 CREATOR_EMAIL = str(
     st.secrets.get("CREATOR_EMAIL", "")
@@ -19,7 +19,7 @@ creator_logged_in = (
 
 if MAINTENANCE_MODE and not creator_logged_in:
     st.set_page_config(
-        page_title="CampusMate AI Ã¢â‚¬â€ Maintenance",
+        page_title="CampusMate AI ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Maintenance",
         page_icon="??",
         layout="centered",
     )
@@ -91,7 +91,7 @@ if MAINTENANCE_MODE and not creator_logged_in:
     st.markdown("??", unsafe_allow_html=True)
 
     st.markdown(
-        '<div class="maintenance-status">?? &nbsp; CAMPUSMATE Ã‚Â· MAINTENANCE</div>',
+        '<div class="maintenance-status">?? &nbsp; CAMPUSMATE Ãƒâ€šÃ‚Â· MAINTENANCE</div>',
         unsafe_allow_html=True,
     )
 
@@ -119,7 +119,7 @@ if MAINTENANCE_MODE and not creator_logged_in:
             font-size:13px;
         ">
             <strong style="color:#d4d4d8;">CampusMate AI</strong>
-            Ã‚Â· Your college study buddy
+            Ãƒâ€šÃ‚Â· Your college study buddy
         </div>
         """,
         unsafe_allow_html=True,
