@@ -26,10 +26,27 @@ except Exception as e:
     st.stop()
 
 
+MAX_RECENT_MESSAGES = 10
+
+
 def _build_conversation(messages):
+    """
+    Build Gemini conversation context while keeping the current
+    CampusMate behavior and avoiding unnecessarily large requests.
+    """
+
+    recent_messages = messages[-MAX_RECENT_MESSAGES:]
+
+    # Make sure the conversation starts with a user message.
+    # This prevents an orphaned assistant message from becoming
+    # the beginning of Gemini's context after older messages
+    # have been trimmed.
+    while recent_messages and recent_messages[0]["role"] != "user":
+        recent_messages = recent_messages[1:]
+
     conversation = []
 
-    for message in messages[-6:]:
+    for message in recent_messages:
         role = message["role"]
 
         if role == "assistant":
