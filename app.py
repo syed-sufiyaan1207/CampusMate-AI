@@ -1,4 +1,5 @@
 import streamlit as st
+MAINTENANCE_MODE = True
 
 from backend import get_gemini_response
 from campusmate_ui import campusmate_ui
