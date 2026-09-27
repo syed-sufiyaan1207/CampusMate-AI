@@ -4,7 +4,7 @@ import streamlit as st
 # CREATOR ACCESS
 # =========================
 
-MAINTENANCE_MODE = True
+MAINTENANCE_MODE = False
 
 CREATOR_EMAIL = str(
     st.secrets.get("CREATOR_EMAIL", "")
@@ -87,11 +87,9 @@ if MAINTENANCE_MODE and not creator_logged_in:
         '<div class="maintenance-box">',
         unsafe_allow_html=True,
     )
-
-    st.markdown("??", unsafe_allow_html=True)
-
+    st.markdown("&#127891;", unsafe_allow_html=True)
     st.markdown(
-        '<div class="maintenance-status">?? &nbsp; CAMPUSMATE Ãƒâ€šÃ‚Â· MAINTENANCE</div>',
+        '<div class="maintenance-status">&#128308; &nbsp; CAMPUSMATE &middot; MAINTENANCE</div>',
         unsafe_allow_html=True,
     )
 
