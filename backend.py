@@ -62,10 +62,24 @@ def _build_conversation(messages):
     return conversation
 
 
-def stream_gemini_response(messages):
+def stream_gemini_response(messages, file_context=None):
     """Yield Gemini response text as it is generated."""
     conversation = _build_conversation(messages)
     last_error = None
+
+    system_instruction = KNOWLEDGE_BASE
+
+    if file_context:
+        system_instruction += (
+            "\n\n# TEMPORARY UPLOADED FILE CONTEXT\n"
+            "The user uploaded a file for this conversation. "
+            "Use the file content when it is relevant to the user's "
+            "question. Do not assume information that is not present "
+            "in the file. Keep your normal CampusMate personality, "
+            "teaching style, and behavior.\n\n"
+            "FILE CONTENT:\n"
+            f"{file_context}"
+        )
 
     for attempt in range(3):
         yielded_text = False
@@ -75,7 +89,7 @@ def stream_gemini_response(messages):
                 model=MODEL_NAME,
                 contents=conversation,
                 config=types.GenerateContentConfig(
-                    system_instruction=KNOWLEDGE_BASE,
+                    system_instruction=system_instruction,
                     max_output_tokens=1200,
                 ),
             )

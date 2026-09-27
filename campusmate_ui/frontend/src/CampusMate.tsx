@@ -21,6 +21,7 @@ import {
   Trash2,
   X,
   Zap,
+  Paperclip,
 } from "lucide-react"
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "./lib/utils"
@@ -31,7 +32,13 @@ export type ChatMessage = {
 }
 
 export type CampusMateStateShape = {
-  submitted_prompt: { id: string; text: string } | null
+  submitted_prompt: {
+    id: string
+    text: string
+    file_name?: string
+    file_data?: string
+    file_type?: string
+  } | null
   clear_requested: string | null
   theme: "light" | "dark"
 }
@@ -201,6 +208,11 @@ const CampusMate = ({
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [theme, setTheme] = useState<"light" | "dark">("dark")
   const [input, setInput] = useState("")
+  const [attachedFile, setAttachedFile] = useState<{
+    name: string
+    data: string
+    type: string
+  } | null>(null)
   const [search, setSearch] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -258,7 +270,62 @@ const CampusMate = ({
     setTriggerValue("submitted_prompt", {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       text,
+      file_name: attachedFile?.name,
+      file_data: attachedFile?.data,
+      file_type: attachedFile?.type,
     })
+
+    setAttachedFile(null)
+  }
+
+  const handleFileSelect = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0]
+
+    if (!file) return
+
+    const maxSize = 5 * 1024 * 1024
+
+    if (file.size > maxSize) {
+      window.alert("Please choose a file smaller than 5 MB.")
+      event.target.value = ""
+      return
+    }
+
+    const isPdf = file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf")
+
+    const isTxt = file.type === "text/plain" ||
+      file.name.toLowerCase().endsWith(".txt")
+
+    if (!isPdf && !isTxt) {
+      window.alert("Please choose a PDF or TXT file.")
+      event.target.value = ""
+      return
+    }
+
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      const result = reader.result
+
+      if (typeof result !== "string") return
+
+      setAttachedFile({
+        name: file.name,
+        data: result,
+        type: isPdf ? "application/pdf" : "text/plain",
+      })
+    }
+
+    if (isPdf) {
+      reader.readAsDataURL(file)
+    } else {
+      reader.readAsDataURL(file)
+    }
+
+    event.target.value = ""
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -995,7 +1062,54 @@ const CampusMate = ({
             className="composer"
             onSubmit={onSubmit}
           >
+            <input
+              id="campusmate-file-input"
+              className="campusmate-file-input"
+              type="file"
+              accept=".pdf,.txt,application/pdf,text/plain"
+              onChange={handleFileSelect}
+              aria-label="Choose PDF or TXT file"
+            />
+
+            {attachedFile && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "8px 14px 0",
+                  fontSize: "13px",
+                  opacity: 0.9,
+                }}
+              >
+                <Paperclip size={15} />
+                <span>{attachedFile.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setAttachedFile(null)}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    cursor: "pointer",
+                    fontSize: "16px",
+                    opacity: 0.7,
+                  }}
+                  aria-label="Remove attached file"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
             <div className="composer-top">
+              <div
+                className="attach-button"
+                aria-label="Attach PDF or TXT"
+                title="Attach PDF or TXT"
+              >
+                <Paperclip size={18} />
+              </div>
+
               <textarea
                 value={input}
                 onChange={(e) =>

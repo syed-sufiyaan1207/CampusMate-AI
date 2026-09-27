@@ -121,8 +121,15 @@ if MAINTENANCE_MODE:
 
 from concurrent.futures import ThreadPoolExecutor
 from queue import Empty, Queue
+from io import BytesIO
+import base64
 
 from backend import stream_gemini_response
+
+try:
+    from pypdf import PdfReader
+except ImportError:
+    PdfReader = None
 from campusmate_ui import campusmate_ui
 
 st.set_page_config(
@@ -166,9 +173,16 @@ def get_executor():
     return ThreadPoolExecutor(max_workers=2)
 
 
-def run_gemini_stream(messages_snapshot, output_queue):
+def run_gemini_stream(
+    messages_snapshot,
+    output_queue,
+    file_context=None,
+):
     try:
-        for chunk in stream_gemini_response(messages_snapshot):
+        for chunk in stream_gemini_response(
+            messages_snapshot,
+            file_context=file_context,
+        ):
             output_queue.put(("chunk", chunk))
     except Exception as e:
         output_queue.put(("error", str(e)))
@@ -192,6 +206,44 @@ if "last_processed_request_id" not in st.session_state:
     st.session_state.last_processed_request_id = None
 
 
+def extract_uploaded_file(file_name, file_data):
+    """Extract text from a browser-uploaded PDF or TXT file."""
+
+    if not file_name or not file_data:
+        return None
+
+    try:
+        if "," in file_data:
+            _, encoded = file_data.split(",", 1)
+        else:
+            encoded = file_data
+
+        raw_bytes = base64.b64decode(encoded)
+
+        if file_name.lower().endswith(".txt"):
+            return raw_bytes.decode(
+                "utf-8",
+                errors="ignore",
+            ).strip()[:60000]
+
+        if file_name.lower().endswith(".pdf"):
+            if PdfReader is None:
+                return None
+
+            reader = PdfReader(BytesIO(raw_bytes))
+            pages = []
+
+            for page in reader.pages:
+                pages.append(page.extract_text() or "")
+
+            return "\n\n".join(pages).strip()[:60000]
+
+        return None
+
+    except Exception:
+        return None
+
+
 @st.fragment(run_every=0.15, key="campusmate_chat")
 def campusmate_chat():
 
@@ -203,6 +255,19 @@ def campusmate_chat():
     )
 
     submitted = getattr(result, "submitted_prompt", None) if result else None
+
+    file_context = None
+
+    if submitted:
+        file_name = submitted.get("file_name")
+        file_data = submitted.get("file_data")
+
+        if file_name and file_data:
+            file_context = extract_uploaded_file(
+                file_name,
+                file_data,
+            )
+
     clear_requested = (
         getattr(result, "clear_requested", None)
         if result
@@ -250,6 +315,7 @@ def campusmate_chat():
                 run_gemini_stream,
                 messages_snapshot,
                 output_queue,
+                file_context,
             )
 
     output_queue = st.session_state.stream_queue
