@@ -1,9 +1,26 @@
 ﻿import { FrontendRendererArgs } from "@streamlit/component-v2-lib"
 import { AnimatePresence, motion } from "motion/react"
 import {
-  BookOpen, Bot, ChevronLeft, ChevronRight, CircleUserRound,
-  Clipboard, Copy, GraduationCap, Menu, Moon, PanelLeft, Plus,
-  Search, Send, Settings2, Sparkles, Sun, Trash2, X, Zap,
+  BookOpen,
+  Bot,
+  ChevronLeft,
+  ChevronRight,
+  CircleUserRound,
+  Clipboard,
+  Copy,
+  GraduationCap,
+  Menu,
+  Moon,
+  PanelLeft,
+  Plus,
+  Search,
+  Send,
+  Settings2,
+  Sparkles,
+  Sun,
+  Trash2,
+  X,
+  Zap,
 } from "lucide-react"
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "./lib/utils"
@@ -29,7 +46,8 @@ export type CampusMateDataShape = {
 export type CampusMateProps = Pick<
   FrontendRendererArgs<CampusMateStateShape, CampusMateDataShape>,
   "setStateValue" | "setTriggerValue"
-> & CampusMateDataShape
+> &
+  CampusMateDataShape
 
 const examples = [
   { label: "AI / ML", prompt: "Explain Machine Learning in simple terms" },
@@ -38,22 +56,135 @@ const examples = [
   { label: "Projects", prompt: "Help me improve my CampusMate AI project" },
 ]
 
+function formatInlineMarkdown(text: string) {
+  const parts = text.split(
+    /(\*\*[\s\S]+?\*\*|\*[\s\S]+?\*|`[^`]+`)/g
+  )
+
+  return parts.map((part, index) => {
+    if (
+      part.startsWith("**") &&
+      part.endsWith("**") &&
+      part.length > 4
+    ) {
+      return (
+        <strong key={index}>
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+
+    if (
+      part.startsWith("*") &&
+      part.endsWith("*") &&
+      !part.startsWith("**") &&
+      part.length > 2
+    ) {
+      return (
+        <em key={index}>
+          {part.slice(1, -1)}
+        </em>
+      )
+    }
+
+    if (
+      part.startsWith("`") &&
+      part.endsWith("`") &&
+      part.length > 2
+    ) {
+      return (
+        <code className="inline-code" key={index}>
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+
+    return <span key={index}>{part}</span>
+  })
+}
+
 function formatMarkdown(text: string) {
   const blocks = text.split(/(```[\s\S]*?```)/g)
-  return blocks.map((block, index) => {
+
+  return blocks.map((block, blockIndex) => {
     if (block.startsWith("```")) {
-      const lines = block.replace(/^```\w*\n?/, "").replace(/```$/, "").trimEnd()
-      return <pre className="code-block" key={index}><code>{lines}</code></pre>
+      const code = block
+        .replace(/^```\w*\n?/, "")
+        .replace(/```$/, "")
+        .trimEnd()
+
+      return (
+        <pre className="code-block" key={blockIndex}>
+          <code>{code}</code>
+        </pre>
+      )
     }
+
     const lines = block.split("\n")
+
     return (
-      <span key={index}>
-        {lines.map((line, lineIndex) => (
-          <span key={lineIndex}>
-            {line}
-            {lineIndex < lines.length - 1 && <br />}
-          </span>
-        ))}
+      <span key={blockIndex}>
+        {lines.map((line, lineIndex) => {
+          const trimmed = line.trim()
+
+          if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+            return (
+              <span className="markdown-list-item" key={lineIndex}>
+                <span className="markdown-bullet">•</span>
+                {formatInlineMarkdown(trimmed.slice(2))}
+                {lineIndex < lines.length - 1 && <br />}
+              </span>
+            )
+          }
+
+          const numberedMatch = trimmed.match(/^(\d+)\.\s+(.*)$/)
+
+          if (numberedMatch) {
+            return (
+              <span className="markdown-list-item" key={lineIndex}>
+                <span className="markdown-number">
+                  {numberedMatch[1]}.
+                </span>
+                {formatInlineMarkdown(numberedMatch[2])}
+                {lineIndex < lines.length - 1 && <br />}
+              </span>
+            )
+          }
+
+          if (trimmed.startsWith("### ")) {
+            return (
+              <span className="markdown-heading markdown-heading-3" key={lineIndex}>
+                <strong>{formatInlineMarkdown(trimmed.slice(4))}</strong>
+                {lineIndex < lines.length - 1 && <br />}
+              </span>
+            )
+          }
+
+          if (trimmed.startsWith("## ")) {
+            return (
+              <span className="markdown-heading markdown-heading-2" key={lineIndex}>
+                <strong>{formatInlineMarkdown(trimmed.slice(3))}</strong>
+                {lineIndex < lines.length - 1 && <br />}
+              </span>
+            )
+          }
+
+          if (trimmed.startsWith("# ")) {
+            return (
+              <span className="markdown-heading markdown-heading-1" key={lineIndex}>
+                <strong>{formatInlineMarkdown(trimmed.slice(2))}</strong>
+                {lineIndex < lines.length - 1 && <br />}
+              </span>
+            )
+          }
+
+          return (
+            <span key={lineIndex}>
+              {formatInlineMarkdown(line)}
+              {lineIndex < lines.length - 1 && <br />}
+            </span>
+          )
+        })}
       </span>
     )
   })
@@ -73,12 +204,15 @@ const CampusMate = ({
   const [search, setSearch] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
-  const [mode, setMode] = useState<"AI / ML" | "Exam mode" | "Viva mode" | "Projects" | null>(null)
+  const [mode, setMode] = useState<
+    "AI / ML" | "Exam mode" | "Viva mode" | "Projects" | null
+  >(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const isProcessing =
-    messages.length > 0 && messages[messages.length - 1]?.role === "user"
+    messages.length > 0 &&
+    messages[messages.length - 1]?.role === "user"
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -92,15 +226,22 @@ const CampusMate = ({
 
   const filteredMessages = useMemo(() => {
     const query = search.trim().toLowerCase()
+
     if (!query) return messages
-    return messages.filter((m) => m.content.toLowerCase().includes(query))
+
+    return messages.filter((m) =>
+      m.content.toLowerCase().includes(query)
+    )
   }, [messages, search])
 
   const sendPrompt = (prompt: string) => {
     const text = prompt.trim()
+
     if (!text || isProcessing) return
+
     setInput("")
     setSearch("")
+
     setTriggerValue("submitted_prompt", {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       text,
@@ -116,13 +257,18 @@ const CampusMate = ({
     setInput("")
     setSearch("")
     setMode(null)
-    setTriggerValue("clear_requested", `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+
+    setTriggerValue(
+      "clear_requested",
+      `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    )
   }
 
   const copyText = async (text: string, index: number) => {
     try {
       await navigator.clipboard.writeText(text)
       setCopiedIndex(index)
+
       window.setTimeout(() => setCopiedIndex(null), 1400)
     } catch {
       setCopiedIndex(null)
@@ -130,38 +276,70 @@ const CampusMate = ({
   }
 
   const regenerate = (index: number) => {
-    const previousUser = [...messages.slice(0, index)].reverse().find((m) => m.role === "user")
-    if (previousUser) sendPrompt(previousUser.content)
+    const previousUser = [...messages.slice(0, index)]
+      .reverse()
+      .find((m) => m.role === "user")
+
+    if (previousUser) {
+      sendPrompt(previousUser.content)
+    }
   }
 
-  const selectMode = (nextMode: "AI / ML" | "Exam mode" | "Viva mode" | "Projects") => {
+  const selectMode = (
+    nextMode: "AI / ML" | "Exam mode" | "Viva mode" | "Projects"
+  ) => {
     setMode(nextMode)
     setInput(`${nextMode}: `)
   }
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark"
+
     setTheme(next)
     setStateValue("theme", next)
   }
 
   return (
     <div className={cn("campusmate-shell", theme)}>
-      <aside className={cn("sidebar", !sidebarOpen && "sidebar-collapsed")}>
+      <aside
+        className={cn(
+          "sidebar",
+          !sidebarOpen && "sidebar-collapsed"
+        )}
+      >
         <div className="sidebar-top">
-          <div className="brand-mark"><GraduationCap size={18} /></div>
+          <div className="brand-mark">
+            <GraduationCap size={18} />
+          </div>
+
           {sidebarOpen && (
             <div className="brand-copy">
               <strong>CampusMate</strong>
               <span>AI study companion</span>
             </div>
           )}
-          <button className="icon-button sidebar-toggle" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle sidebar">
-            {sidebarOpen ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}
+
+          <button
+            className="icon-button sidebar-toggle"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label="Toggle sidebar"
+          >
+            {sidebarOpen ? (
+              <ChevronLeft size={17} />
+            ) : (
+              <ChevronRight size={17} />
+            )}
           </button>
         </div>
 
-        <button className={cn("new-chat", !sidebarOpen && "icon-only")} onClick={clearChat} disabled={isProcessing}>
+        <button
+          className={cn(
+            "new-chat",
+            !sidebarOpen && "icon-only"
+          )}
+          onClick={clearChat}
+          disabled={isProcessing}
+        >
           <Plus size={17} />
           {sidebarOpen && <span>New chat</span>}
         </button>
@@ -170,19 +348,36 @@ const CampusMate = ({
           <>
             <div className="search-box">
               <Search size={15} />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search this chat" aria-label="Search this chat" />
-              <span>âŒ˜K</span>
+
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search this chat"
+                aria-label="Search this chat"
+              />
+
+              <span>Ctrl+K</span>
             </div>
 
             <div className="side-section">
               <div className="section-label">Quick modes</div>
-              {([
-                [Sparkles, "AI / ML"],
-                [BookOpen, "Exam mode"],
-                [Zap, "Viva mode"],
-                [Clipboard, "Projects"],
-              ] as const).map(([Icon, label]) => (
-                <button key={label} className={cn("side-link", mode === label && "active")} onClick={() => selectMode(label)}>
+
+              {(
+                [
+                  [Sparkles, "AI / ML"],
+                  [BookOpen, "Exam mode"],
+                  [Zap, "Viva mode"],
+                  [Clipboard, "Projects"],
+                ] as const
+              ).map(([Icon, label]) => (
+                <button
+                  key={label}
+                  className={cn(
+                    "side-link",
+                    mode === label && "active"
+                  )}
+                  onClick={() => selectMode(label)}
+                >
                   <Icon size={16} />
                   <span>{label}</span>
                 </button>
@@ -191,34 +386,58 @@ const CampusMate = ({
 
             <div className="side-section history-section">
               <div className="section-label">Recent</div>
+
               {messages.length === 0 ? (
-                <div className="empty-history">Your conversations will appear here.</div>
+                <div className="empty-history">
+                  Your conversations will appear here.
+                </div>
               ) : (
                 <div className="history-list">
-                  {messages.filter((m) => m.role === "user").slice(-7).reverse().map((m, i) => (
-                    <button key={`${m.content}-${i}`} className="history-item" onClick={() => setInput(m.content)}>
-                      <span>{m.content}</span>
-                    </button>
-                  ))}
+                  {messages
+                    .filter((m) => m.role === "user")
+                    .slice(-7)
+                    .reverse()
+                    .map((m, i) => (
+                      <button
+                        key={`${m.content}-${i}`}
+                        className="history-item"
+                        onClick={() => setInput(m.content)}
+                      >
+                        <span>{m.content}</span>
+                      </button>
+                    ))}
                 </div>
               )}
             </div>
 
             <div className="sidebar-bottom">
-              <button className="profile-card profile-button" onClick={() => setProfileOpen(true)}>
-                <div className="avatar"><CircleUserRound size={18} /></div>
+              <button
+                className="profile-card profile-button"
+                onClick={() => setProfileOpen(true)}
+              >
+                <div className="avatar">
+                  <CircleUserRound size={18} />
+                </div>
+
                 <div className="profile-copy">
                   <strong>{profileName}</strong>
                   <span>{college}</span>
                 </div>
               </button>
 
-              <button className="side-link" onClick={clearChat} disabled={isProcessing}>
+              <button
+                className="side-link"
+                onClick={clearChat}
+                disabled={isProcessing}
+              >
                 <Trash2 size={16} />
                 <span>Clear chat</span>
               </button>
 
-              <button className="side-link" onClick={() => setSettingsOpen(true)}>
+              <button
+                className="side-link"
+                onClick={() => setSettingsOpen(true)}
+              >
                 <Settings2 size={16} />
                 <span>Settings</span>
               </button>
@@ -229,52 +448,132 @@ const CampusMate = ({
 
       <AnimatePresence>
         {settingsOpen && (
-          <motion.div className="settings-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSettingsOpen(false)}>
+          <motion.div
+            className="settings-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSettingsOpen(false)}
+          >
             <motion.div
               className="settings-panel"
-              initial={{ opacity: 0, x: 30, scale: 0.98 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 30, scale: 0.98 }}
+              initial={{
+                opacity: 0,
+                x: 30,
+                scale: 0.98,
+              }}
+              animate={{
+                opacity: 1,
+                x: 0,
+                scale: 1,
+              }}
+              exit={{
+                opacity: 0,
+                x: 30,
+                scale: 0.98,
+              }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="settings-header">
                 <div>
-                  <div className="settings-title-row"><Settings2 size={20} /><h2>Settings</h2></div>
-                  <p>Customize your CampusMate experience.</p>
-                </div>
-                <button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={18} /></button>
-              </div>
+                  <div className="settings-title-row">
+                    <Settings2 size={20} />
+                    <h2>Settings</h2>
+                  </div>
 
-              <div className="settings-section">
-                <div className="settings-label">Appearance</div>
-                <button className="settings-option" onClick={toggleTheme}>
-                  <div className="settings-option-info"><strong>Theme</strong><span>{theme === "dark" ? "Dark mode" : "Light mode"}</span></div>
-                  <div className="settings-option-icon">{theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}</div>
+                  <p>
+                    Customize your CampusMate experience.
+                  </p>
+                </div>
+
+                <button
+                  className="icon-button"
+                  onClick={() => setSettingsOpen(false)}
+                  aria-label="Close settings"
+                >
+                  <X size={18} />
                 </button>
               </div>
 
               <div className="settings-section">
-                <div className="settings-label">AI MODEL</div>
+                <div className="settings-label">
+                  Appearance
+                </div>
+
+                <button
+                  className="settings-option"
+                  onClick={toggleTheme}
+                >
+                  <div className="settings-option-info">
+                    <strong>Theme</strong>
+                    <span>
+                      {theme === "dark"
+                        ? "Dark mode"
+                        : "Light mode"}
+                    </span>
+                  </div>
+
+                  <div className="settings-option-icon">
+                    {theme === "dark" ? (
+                      <Moon size={18} />
+                    ) : (
+                      <Sun size={18} />
+                    )}
+                  </div>
+                </button>
+              </div>
+
+              <div className="settings-section">
+                <div className="settings-label">
+                  AI MODEL
+                </div>
+
                 <div className="settings-option">
-                  <div className="settings-option-info"><strong>Current model</strong><span>{modelName}</span></div>
-                  <div className="settings-option-icon"><Bot size={18} /></div>
+                  <div className="settings-option-info">
+                    <strong>Current model</strong>
+                    <span>{modelName}</span>
+                  </div>
+
+                  <div className="settings-option-icon">
+                    <Bot size={18} />
+                  </div>
                 </div>
               </div>
 
               <div className="settings-section">
-                <div className="settings-label">PROFILE</div>
+                <div className="settings-label">
+                  PROFILE
+                </div>
+
                 <div className="settings-option">
-                  <div className="settings-option-info"><strong>{profileName}</strong><span>{college}</span></div>
-                  <div className="settings-option-icon"><CircleUserRound size={18} /></div>
+                  <div className="settings-option-info">
+                    <strong>{profileName}</strong>
+                    <span>{college}</span>
+                  </div>
+
+                  <div className="settings-option-icon">
+                    <CircleUserRound size={18} />
+                  </div>
                 </div>
               </div>
 
               <div className="settings-section">
-                <div className="settings-label">ABOUT</div>
+                <div className="settings-label">
+                  ABOUT
+                </div>
+
                 <div className="settings-about">
-                  <div className="settings-about-icon"><GraduationCap size={20} /></div>
-                  <div><strong>CampusMate AI</strong><span>Your personal college AI study companion.</span></div>
+                  <div className="settings-about-icon">
+                    <GraduationCap size={20} />
+                  </div>
+
+                  <div>
+                    <strong>CampusMate AI</strong>
+                    <span>
+                      Your personal college AI study companion.
+                    </span>
+                  </div>
                 </div>
               </div>
             </motion.div>
@@ -284,98 +583,269 @@ const CampusMate = ({
 
       <AnimatePresence>
         {profileOpen && (
-  <motion.div className="settings-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setProfileOpen(false)}>
-    <motion.div className="settings-panel profile-panel" initial={{ opacity: 0, x: 30, scale: 0.98 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 30, scale: 0.98 }} transition={{ duration: 0.2 }} onClick={(e) => e.stopPropagation()}>
-      <div className="settings-header">
-        <div>
-          <div className="settings-title-row"><CircleUserRound size={20} /><h2>Profile</h2></div>
-          <p>Your CampusMate student profile.</p>
-        </div>
-        <button className="icon-button" onClick={() => setProfileOpen(false)} aria-label="Close profile"><X size={18} /></button>
-      </div>
+          <motion.div
+            className="settings-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setProfileOpen(false)}
+          >
+            <motion.div
+              className="settings-panel profile-panel"
+              initial={{
+                opacity: 0,
+                x: 30,
+                scale: 0.98,
+              }}
+              animate={{
+                opacity: 1,
+                x: 0,
+                scale: 1,
+              }}
+              exit={{
+                opacity: 0,
+                x: 30,
+                scale: 0.98,
+              }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="settings-header">
+                <div>
+                  <div className="settings-title-row">
+                    <CircleUserRound size={20} />
+                    <h2>Profile</h2>
+                  </div>
 
-      <div className="profile-details">
-        <div className="profile-hero">
-          <div className="profile-large-avatar">S</div>
-          <div>
-            <h3>Syed Sufiyaan</h3>
-            <p>Computer Science Student · AI/ML Enthusiast</p>
-          </div>
-        </div>
+                  <p>
+                    Your CampusMate student profile.
+                  </p>
+                </div>
 
-        <div className="profile-grid">
-          <div className="profile-info-card"><span className="profile-info-label">College</span><strong>M.S. Ramaiah</strong></div>
-          <div className="profile-info-card"><span className="profile-info-label">Course</span><strong>Diploma in Computer Science</strong></div>
-          <div className="profile-info-card"><span className="profile-info-label">Year</span><strong>3rd Year</strong></div>
-          <div className="profile-info-card"><span className="profile-info-label">Graduation</span><strong>2027</strong></div>
-          <div className="profile-info-card"><span className="profile-info-label">CGPA</span><strong>8.43</strong></div>
-          <div className="profile-info-card"><span className="profile-info-label">Career Goal</span><strong>AI/ML Engineer</strong></div>
-        </div>
+                <button
+                  className="icon-button"
+                  onClick={() => setProfileOpen(false)}
+                  aria-label="Close profile"
+                >
+                  <X size={18} />
+                </button>
+              </div>
 
-        <div className="profile-section">
-          <span className="profile-section-title">Skills</span>
-          <div className="profile-tags">
-            <span>Python</span>
-            <span>HTML</span>
-            <span>MySQL</span>
-            <span>Jupyter Notebook</span>
-            <span>Google Colab</span>
-          </div>
-        </div>
+              <div className="profile-details">
+                <div className="profile-hero">
+                  <div className="profile-large-avatar">
+                    S
+                  </div>
 
-        <div className="profile-section">
-          <span className="profile-section-title">Projects</span>
-          <div className="profile-project">
-            <strong>CampusMate AI</strong>
-            <span>College assistant & study buddy</span>
-          </div>
-          <div className="profile-project">
-            <strong>Lyrics Sync</strong>
-            <span>Python-based synchronized lyrics project</span>
-          </div>
-        </div>
+                  <div>
+                    <h3>Syed Sufiyaan</h3>
+                    <p>
+                      Computer Science Student · AI/ML Enthusiast
+                    </p>
+                  </div>
+                </div>
 
-        <div className="profile-links">
-          <a href="https://github.com/syed-sufiyaan1207" target="_blank" rel="noreferrer" className="profile-link">GitHub ↗</a>
-          <a href="https://linkedin.com/in/syed-sufiyaan-609ab6436" target="_blank" rel="noreferrer" className="profile-link">LinkedIn ↗</a>
-        </div>
-      </div>
-    </motion.div>
-  </motion.div>
-)}
+                <div className="profile-grid">
+                  <div className="profile-info-card">
+                    <span className="profile-info-label">
+                      College
+                    </span>
+                    <strong>M.S. Ramaiah</strong>
+                  </div>
+
+                  <div className="profile-info-card">
+                    <span className="profile-info-label">
+                      Course
+                    </span>
+                    <strong>
+                      Diploma in Computer Science
+                    </strong>
+                  </div>
+
+                  <div className="profile-info-card">
+                    <span className="profile-info-label">
+                      Year
+                    </span>
+                    <strong>3rd Year</strong>
+                  </div>
+
+                  <div className="profile-info-card">
+                    <span className="profile-info-label">
+                      Graduation
+                    </span>
+                    <strong>2027</strong>
+                  </div>
+
+                  <div className="profile-info-card">
+                    <span className="profile-info-label">
+                      CGPA
+                    </span>
+                    <strong>8.43</strong>
+                  </div>
+
+                  <div className="profile-info-card">
+                    <span className="profile-info-label">
+                      Career Goal
+                    </span>
+                    <strong>AI/ML Engineer</strong>
+                  </div>
+                </div>
+
+                <div className="profile-section">
+                  <span className="profile-section-title">
+                    Skills
+                  </span>
+
+                  <div className="profile-tags">
+                    <span>Python</span>
+                    <span>HTML</span>
+                    <span>MySQL</span>
+                    <span>Jupyter Notebook</span>
+                    <span>Google Colab</span>
+                  </div>
+                </div>
+
+                <div className="profile-section">
+                  <span className="profile-section-title">
+                    Projects
+                  </span>
+
+                  <div className="profile-project">
+                    <strong>CampusMate AI</strong>
+                    <span>
+                      College assistant & study buddy
+                    </span>
+                  </div>
+
+                  <div className="profile-project">
+                    <strong>Lyrics Sync</strong>
+                    <span>
+                      Python-based synchronized lyrics project
+                    </span>
+                  </div>
+                </div>
+
+                <div className="profile-links">
+                  <a
+                    href="https://github.com/syed-sufiyaan1207"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="profile-link"
+                  >
+                    GitHub ↗
+                  </a>
+
+                  <a
+                    href="https://linkedin.com/in/syed-sufiyaan-609ab6436"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="profile-link"
+                  >
+                    LinkedIn ↗
+                  </a>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
       </AnimatePresence>
 
       <main className="main-panel">
         <header className="topbar">
           <div className="topbar-left">
-            <button className="icon-button mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Open menu"><Menu size={18} /></button>
+            <button
+              className="icon-button mobile-menu"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              aria-label="Open menu"
+            >
+              <Menu size={18} />
+            </button>
+
             <div className="status-dot" />
+
             <span>CampusMate AI</span>
-            <span className="model-pill">{modelName}</span>
+
+            <span className="model-pill">
+              {modelName}
+            </span>
           </div>
 
           <div className="topbar-actions">
-            <button className="icon-button" onClick={toggleTheme} aria-label="Toggle theme">
-              {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            <button
+              className="icon-button"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+            >
+              {theme === "dark" ? (
+                <Sun size={17} />
+              ) : (
+                <Moon size={17} />
+              )}
             </button>
-            <button className="profile-pill" onClick={() => setProfileOpen(true)}>
-              <span className="mini-avatar">S</span>{profileName}
+
+            <button
+              className="profile-pill"
+              onClick={() => setProfileOpen(true)}
+            >
+              <span className="mini-avatar">S</span>
+              {profileName}
             </button>
           </div>
         </header>
 
-        <section className="chat-area" aria-live="polite">
+        <section
+          className="chat-area"
+          aria-live="polite"
+        >
           {messages.length === 0 ? (
-            <motion.div className="welcome" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
-              <div className="hero-orb"><Bot size={30} /></div>
-              <div className="eyebrow"><Sparkles size={13} /> COLLEGE Ã— AI</div>
-              <h1>What are we building<br /><em>today, Sufi?</em></h1>
-              <p>Your study buddy for code, exams, projects, AI/ML and everything CS.</p>
+            <motion.div
+              className="welcome"
+              initial={{
+                opacity: 0,
+                y: 14,
+              }}
+              animate={{
+                opacity: 1,
+                y: 0,
+              }}
+              transition={{
+                duration: 0.45,
+              }}
+            >
+              <div className="hero-orb">
+                <Bot size={30} />
+              </div>
+
+              <div className="eyebrow">
+                <Sparkles size={13} />
+                COLLEGE × AI
+              </div>
+
+              <h1>
+                What are we building
+                <br />
+                <em>today, Sufi?</em>
+              </h1>
+
+              <p>
+                Your study buddy for code, exams, projects,
+                AI/ML and everything CS.
+              </p>
+
               <div className="example-grid">
                 {examples.map((item) => (
-                  <button key={item.label} className="example-card" onClick={() => sendPrompt(item.prompt)} disabled={isProcessing}>
-                    <span className="example-label">{item.label}</span>
+                  <button
+                    key={item.label}
+                    className="example-card"
+                    onClick={() => sendPrompt(item.prompt)}
+                    disabled={isProcessing}
+                  >
+                    <span className="example-label">
+                      {item.label}
+                    </span>
+
                     <span>{item.prompt}</span>
+
                     <ChevronRight size={15} />
                   </button>
                 ))}
@@ -385,21 +855,77 @@ const CampusMate = ({
             <div className="messages-wrap">
               <AnimatePresence initial={false}>
                 {filteredMessages.map((message, index) => (
-                  <motion.div key={`${index}-${message.role}-${message.content.slice(0, 20)}`} className={cn("message-row", message.role)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
-                    <div className={cn("message-avatar", message.role === "assistant" ? "ai" : "user")}>
-                      {message.role === "assistant" ? <Sparkles size={15} /> : "S"}
+                  <motion.div
+                    key={`${index}-${message.role}-${message.content.slice(
+                      0,
+                      20
+                    )}`}
+                    className={cn(
+                      "message-row",
+                      message.role
+                    )}
+                    initial={{
+                      opacity: 0,
+                      y: 8,
+                    }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                    }}
+                    transition={{
+                      duration: 0.22,
+                    }}
+                  >
+                    <div
+                      className={cn(
+                        "message-avatar",
+                        message.role === "assistant"
+                          ? "ai"
+                          : "user"
+                      )}
+                    >
+                      {message.role === "assistant" ? (
+                        <Sparkles size={15} />
+                      ) : (
+                        "S"
+                      )}
                     </div>
+
                     <div className="message-content">
-                      <div className="message-meta">{message.role === "assistant" ? "CampusMate" : profileName}</div>
-                      <div className="message-text">{formatMarkdown(message.content)}</div>
+                      <div className="message-meta">
+                        {message.role === "assistant"
+                          ? "CampusMate"
+                          : profileName}
+                      </div>
+
+                      <div className="message-text">
+                        {formatMarkdown(message.content)}
+                      </div>
 
                       {message.role === "assistant" && (
                         <div className="message-actions">
-                          <button onClick={() => copyText(message.content, index)}>
-                            <Copy size={13} />{copiedIndex === index ? "Copied" : "Copy"}
+                          <button
+                            onClick={() =>
+                              copyText(
+                                message.content,
+                                index
+                              )
+                            }
+                          >
+                            <Copy size={13} />
+                            {copiedIndex === index
+                              ? "Copied"
+                              : "Copy"}
                           </button>
-                          <button onClick={() => regenerate(index)} disabled={isProcessing}>
-                            <Zap size={13} />Regenerate
+
+                          <button
+                            onClick={() =>
+                              regenerate(index)
+                            }
+                            disabled={isProcessing}
+                          >
+                            <Zap size={13} />
+                            Regenerate
                           </button>
                         </div>
                       )}
@@ -409,48 +935,106 @@ const CampusMate = ({
               </AnimatePresence>
 
               {isProcessing && (
-                <motion.div className="message-row assistant processing-row" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                  <div className="message-avatar ai"><Sparkles size={15} /></div>
+                <motion.div
+                  className="message-row assistant processing-row"
+                  initial={{
+                    opacity: 0,
+                  }}
+                  animate={{
+                    opacity: 1,
+                  }}
+                >
+                  <div className="message-avatar ai">
+                    <Sparkles size={15} />
+                  </div>
+
                   <div className="message-content">
-                    <div className="message-meta">CampusMate</div>
-                    <div className="message-text"><span className="typing-indicator">Thinking<span>.</span><span>.</span><span>.</span></span></div>
+                    <div className="message-meta">
+                      CampusMate
+                    </div>
+
+                    <div className="message-text">
+                      <span className="typing-indicator">
+                        Thinking
+                        <span>.</span>
+                        <span>.</span>
+                        <span>.</span>
+                      </span>
+                    </div>
                   </div>
                 </motion.div>
               )}
 
-              {search.trim() && filteredMessages.length === 0 && (
-                <div className="empty-history search-empty">No messages match â€œ{search}â€.</div>
-              )}
+              {search.trim() &&
+                filteredMessages.length === 0 && (
+                  <div className="empty-history search-empty">
+                    No messages match "{search}".
+                  </div>
+                )}
+
               <div ref={bottomRef} />
             </div>
           )}
         </section>
 
         <div className="composer-zone">
-          <form className="composer" onSubmit={onSubmit}>
+          <form
+            className="composer"
+            onSubmit={onSubmit}
+          >
             <div className="composer-top">
               <textarea
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) =>
+                  setInput(e.target.value)
+                }
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey
+                  ) {
                     e.preventDefault()
                     sendPrompt(input)
                   }
                 }}
-                placeholder={isProcessing ? "CampusMate is thinking..." : "Ask CampusMate anything..."}
+                placeholder={
+                  isProcessing
+                    ? "CampusMate is thinking..."
+                    : "Ask CampusMate anything..."
+                }
                 rows={1}
                 disabled={isProcessing}
                 aria-label="Message CampusMate"
               />
-              <button className="send-button" type="submit" disabled={!input.trim() || isProcessing} aria-label="Send"><Send size={17} /></button>
+
+              <button
+                className="send-button"
+                type="submit"
+                disabled={
+                  !input.trim() || isProcessing
+                }
+                aria-label="Send"
+              >
+                <Send size={17} />
+              </button>
             </div>
+
             <div className="composer-bottom">
-              <div className="composer-hint"><PanelLeft size={13} />Shift + Enter for a new line</div>
-              <div className="composer-hint">{messages.length} messages Â· Gemini powered</div>
+              <div className="composer-hint">
+                <PanelLeft size={13} />
+                Shift + Enter for a new line
+              </div>
+
+              <div className="composer-hint">
+                {messages.length} messages · Gemini powered
+              </div>
             </div>
           </form>
-          <p className="disclaimer">CampusMate can make mistakes. Verify important academic or technical information.</p>
+
+          <p className="disclaimer">
+            CampusMate can make mistakes. Verify important
+            academic or technical information.
+          </p>
         </div>
       </main>
     </div>
@@ -458,4 +1042,3 @@ const CampusMate = ({
 }
 
 export default CampusMate
-

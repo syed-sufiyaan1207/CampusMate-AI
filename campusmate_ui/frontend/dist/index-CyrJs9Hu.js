@@ -14779,6 +14779,12 @@ var Ed = [
 	}
 ];
 function Dd(e) {
+	return e.split(/(\*\*[\s\S]+?\*\*|\*[\s\S]+?\*|`[^`]+`)/g).map((e, t) => e.startsWith("**") && e.endsWith("**") && e.length > 4 ? /* @__PURE__ */ (0, H.jsx)("strong", { children: e.slice(2, -2) }, t) : e.startsWith("*") && e.endsWith("*") && !e.startsWith("**") && e.length > 2 ? /* @__PURE__ */ (0, H.jsx)("em", { children: e.slice(1, -1) }, t) : e.startsWith("`") && e.endsWith("`") && e.length > 2 ? /* @__PURE__ */ (0, H.jsx)("code", {
+		className: "inline-code",
+		children: e.slice(1, -1)
+	}, t) : /* @__PURE__ */ (0, H.jsx)("span", { children: e }, t));
+}
+function Od(e) {
 	return e.split(/(```[\s\S]*?```)/g).map((e, t) => {
 		if (e.startsWith("```")) {
 			let n = e.replace(/^```\w*\n?/, "").replace(/```$/, "").trimEnd();
@@ -14788,10 +14794,44 @@ function Dd(e) {
 			}, t);
 		}
 		let n = e.split("\n");
-		return /* @__PURE__ */ (0, H.jsx)("span", { children: n.map((e, t) => /* @__PURE__ */ (0, H.jsxs)("span", { children: [e, t < n.length - 1 && /* @__PURE__ */ (0, H.jsx)("br", {})] }, t)) }, t);
+		return /* @__PURE__ */ (0, H.jsx)("span", { children: n.map((e, t) => {
+			let r = e.trim();
+			if (r.startsWith("- ") || r.startsWith("* ")) return /* @__PURE__ */ (0, H.jsxs)("span", {
+				className: "markdown-list-item",
+				children: [
+					/* @__PURE__ */ (0, H.jsx)("span", {
+						className: "markdown-bullet",
+						children: "•"
+					}),
+					Dd(r.slice(2)),
+					t < n.length - 1 && /* @__PURE__ */ (0, H.jsx)("br", {})
+				]
+			}, t);
+			let i = r.match(/^(\d+)\.\s+(.*)$/);
+			return i ? /* @__PURE__ */ (0, H.jsxs)("span", {
+				className: "markdown-list-item",
+				children: [
+					/* @__PURE__ */ (0, H.jsxs)("span", {
+						className: "markdown-number",
+						children: [i[1], "."]
+					}),
+					Dd(i[2]),
+					t < n.length - 1 && /* @__PURE__ */ (0, H.jsx)("br", {})
+				]
+			}, t) : r.startsWith("### ") ? /* @__PURE__ */ (0, H.jsxs)("span", {
+				className: "markdown-heading markdown-heading-3",
+				children: [/* @__PURE__ */ (0, H.jsx)("strong", { children: Dd(r.slice(4)) }), t < n.length - 1 && /* @__PURE__ */ (0, H.jsx)("br", {})]
+			}, t) : r.startsWith("## ") ? /* @__PURE__ */ (0, H.jsxs)("span", {
+				className: "markdown-heading markdown-heading-2",
+				children: [/* @__PURE__ */ (0, H.jsx)("strong", { children: Dd(r.slice(3)) }), t < n.length - 1 && /* @__PURE__ */ (0, H.jsx)("br", {})]
+			}, t) : r.startsWith("# ") ? /* @__PURE__ */ (0, H.jsxs)("span", {
+				className: "markdown-heading markdown-heading-1",
+				children: [/* @__PURE__ */ (0, H.jsx)("strong", { children: Dd(r.slice(2)) }), t < n.length - 1 && /* @__PURE__ */ (0, H.jsx)("br", {})]
+			}, t) : /* @__PURE__ */ (0, H.jsxs)("span", { children: [Dd(e), t < n.length - 1 && /* @__PURE__ */ (0, H.jsx)("br", {})] }, t);
+		}) }, t);
 	});
 }
-var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue: i, setTriggerValue: a }) => {
+var kd = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue: i, setTriggerValue: a }) => {
 	let [o, s] = (0, y.useState)(!0), [c, l] = (0, y.useState)("dark"), [u, d] = (0, y.useState)(""), [f, p] = (0, y.useState)(""), [m, h] = (0, y.useState)(!1), [g, _] = (0, y.useState)(!1), [v, b] = (0, y.useState)(null), [x, S] = (0, y.useState)(null), ee = (0, y.useRef)(null), C = e.length > 0 && e[e.length - 1]?.role === "user";
 	(0, y.useEffect)(() => {
 		ee.current?.scrollIntoView({ behavior: "smooth" });
@@ -14868,7 +14908,7 @@ var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 									placeholder: "Search this chat",
 									"aria-label": "Search this chat"
 								}),
-								/* @__PURE__ */ (0, H.jsx)("span", { children: "âŒ˜K" })
+								/* @__PURE__ */ (0, H.jsx)("span", { children: "Ctrl+K" })
 							]
 						}),
 						/* @__PURE__ */ (0, H.jsxs)("div", {
@@ -15242,7 +15282,7 @@ var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 								}),
 								/* @__PURE__ */ (0, H.jsxs)("div", {
 									className: "eyebrow",
-									children: [/* @__PURE__ */ (0, H.jsx)(gd, { size: 13 }), " COLLEGE Ã— AI"]
+									children: [/* @__PURE__ */ (0, H.jsx)(gd, { size: 13 }), "COLLEGE × AI"]
 								}),
 								/* @__PURE__ */ (0, H.jsxs)("h1", { children: [
 									"What are we building",
@@ -15295,7 +15335,7 @@ var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 												}),
 												/* @__PURE__ */ (0, H.jsx)("div", {
 													className: "message-text",
-													children: Dd(e.content)
+													children: Od(e.content)
 												}),
 												e.role === "assistant" && /* @__PURE__ */ (0, H.jsxs)("div", {
 													className: "message-actions",
@@ -15341,9 +15381,9 @@ var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 								f.trim() && w.length === 0 && /* @__PURE__ */ (0, H.jsxs)("div", {
 									className: "empty-history search-empty",
 									children: [
-										"No messages match â€œ",
+										"No messages match \"",
 										f,
-										"â€."
+										"\"."
 									]
 								}),
 								/* @__PURE__ */ (0, H.jsx)("div", { ref: ee })
@@ -15381,7 +15421,7 @@ var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 									children: [/* @__PURE__ */ (0, H.jsx)(od, { size: 13 }), "Shift + Enter for a new line"]
 								}), /* @__PURE__ */ (0, H.jsxs)("div", {
 									className: "composer-hint",
-									children: [e.length, " messages Â· Gemini powered"]
+									children: [e.length, " messages · Gemini powered"]
 								})]
 							})]
 						}), /* @__PURE__ */ (0, H.jsx)("p", {
@@ -15393,13 +15433,13 @@ var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 			})
 		]
 	});
-}, kd = (e) => {
+}, Ad = (e) => {
 	let { data: t, parentElement: n, setStateValue: r, setTriggerValue: i } = e, a = n.__campusMateRoot;
 	if (!a) {
 		let e = n.querySelector(".react-root");
 		a = (0, Ou.createRoot)(e), n.__campusMateRoot = a;
 	}
-	return a.render(/* @__PURE__ */ (0, H.jsx)(y.StrictMode, { children: /* @__PURE__ */ (0, H.jsx)(Od, {
+	return a.render(/* @__PURE__ */ (0, H.jsx)(y.StrictMode, { children: /* @__PURE__ */ (0, H.jsx)(kd, {
 		...t,
 		setStateValue: r,
 		setTriggerValue: i
@@ -15408,4 +15448,4 @@ var Od = ({ messages: e, profileName: t, college: n, modelName: r, setStateValue
 	};
 };
 //#endregion
-export { kd as default };
+export { Ad as default };

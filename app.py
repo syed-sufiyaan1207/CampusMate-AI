@@ -1,6 +1,6 @@
 ﻿import streamlit as st
 
-MAINTENANCE_MODE = True
+MAINTENANCE_MODE = False
 
 if MAINTENANCE_MODE:
     st.set_page_config(
