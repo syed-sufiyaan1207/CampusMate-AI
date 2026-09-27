@@ -228,6 +228,7 @@ const CampusMate = ({
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const composerInputRef = useRef<HTMLTextAreaElement>(null)
 
   const isProcessing =
     isSubmitting ||
@@ -340,6 +341,12 @@ const CampusMate = ({
     }
 
     event.target.value = ""
+
+    // Return focus to the message box so Enter sends the message
+    // instead of reopening the file picker.
+    window.setTimeout(() => {
+      composerInputRef.current?.focus()
+    }, 0)
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -1128,17 +1135,19 @@ const CampusMate = ({
               </div>
 
               <textarea
+                ref={composerInputRef}
                 value={input}
                 onChange={(e) =>
                   setInput(e.target.value)
                 }
                 onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey
-                  ) {
+                  if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault()
-                    sendPrompt(input)
+                    e.stopPropagation()
+
+                    if (!isProcessing) {
+                      sendPrompt(input)
+                    }
                   }
                 }}
                 placeholder={
