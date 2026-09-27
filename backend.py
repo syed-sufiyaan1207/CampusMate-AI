@@ -26,18 +26,12 @@ except Exception as e:
     st.stop()
 
 
-def get_gemini_response(user_question):
-    """
-    Generate one response using the current Streamlit conversation history.
-
-    The caller already appends user_question to session_state.messages, so
-    this function does not append the same question a second time.
-    """
-    recent_messages = st.session_state.messages[-12:]
-
+def _build_conversation(messages):
     conversation = []
-    for message in recent_messages:
+
+    for message in messages[-6:]:
         role = message["role"]
+
         if role == "assistant":
             role = "model"
 
@@ -48,11 +42,19 @@ def get_gemini_response(user_question):
             )
         )
 
+    return conversation
+
+
+def stream_gemini_response(messages):
+    """Yield Gemini response text as it is generated."""
+    conversation = _build_conversation(messages)
     last_error = None
 
     for attempt in range(3):
+        yielded_text = False
+
         try:
-            response = client.models.generate_content(
+            response_stream = client.models.generate_content_stream(
                 model=MODEL_NAME,
                 contents=conversation,
                 config=types.GenerateContentConfig(
@@ -61,32 +63,59 @@ def get_gemini_response(user_question):
                 ),
             )
 
-            if response.text:
-                return response.text
+            for chunk in response_stream:
+                text = getattr(chunk, "text", None)
 
-            return (
-                "I couldn't generate a response for that. "
-                "Try asking the question another way."
-            )
+                if text:
+                    yielded_text = True
+                    yield text
+
+            if not yielded_text:
+                yield (
+                    "I couldn't generate a response for that. "
+                    "Try asking the question another way."
+                )
+
+            return
 
         except Exception as e:
             last_error = e
             error_text = str(e)
 
+            if yielded_text:
+                yield (
+                    "\n\n⚠️ **Gemini connection interrupted.** "
+                    "Please try again."
+                )
+                return
+
             if "503" in error_text or "UNAVAILABLE" in error_text:
-                wait_time = 2 ** attempt
-                time.sleep(wait_time)
+                time.sleep(2 ** attempt)
                 continue
 
-            return (
+            yield (
                 "⚠️ **Gemini error:**\n\n"
                 f"```text\n{error_text}\n```"
             )
+            return
 
-    return (
+    yield (
         "⚠️ Gemini is temporarily unavailable right now.\n\n"
         "I tried multiple times, but the Gemini service is currently busy "
         "or timed out.\n\n"
         "Technical error:\n"
         f"```text\n{str(last_error)}\n```"
     )
+
+
+def get_gemini_response(user_question):
+    """Compatibility wrapper for non-streaming callers."""
+    messages = list(st.session_state.messages[-6:])
+    messages.append(
+        {
+            "role": "user",
+            "content": user_question,
+        }
+    )
+
+    return "".join(stream_gemini_response(messages))

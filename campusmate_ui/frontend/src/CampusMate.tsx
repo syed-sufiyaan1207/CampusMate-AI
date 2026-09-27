@@ -208,15 +208,27 @@ const CampusMate = ({
     "AI / ML" | "Exam mode" | "Viva mode" | "Projects" | null
   >(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const isProcessing =
-    messages.length > 0 &&
-    messages[messages.length - 1]?.role === "user"
+    isSubmitting ||
+    (messages.length > 0 &&
+      messages[messages.length - 1]?.role === "user")
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages.length])
+
+  useEffect(() => {
+    if (
+      isSubmitting &&
+      messages.length > 0 &&
+      messages[messages.length - 1]?.role === "assistant"
+    ) {
+      setIsSubmitting(false)
+    }
+  }, [messages, isSubmitting])
 
   useEffect(() => {
     if (mode && input && !input.startsWith(`${mode}: `)) {
@@ -241,6 +253,7 @@ const CampusMate = ({
 
     setInput("")
     setSearch("")
+    setIsSubmitting(true)
 
     setTriggerValue("submitted_prompt", {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -934,7 +947,7 @@ const CampusMate = ({
                 ))}
               </AnimatePresence>
 
-              {isProcessing && (
+              {isSubmitting && (
                 <motion.div
                   className="message-row assistant processing-row"
                   initial={{

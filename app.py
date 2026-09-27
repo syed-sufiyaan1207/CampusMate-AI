@@ -119,7 +119,10 @@ if MAINTENANCE_MODE:
 # NORMAL CAMPUSMATE APP
 # =========================
 
-from backend import get_gemini_response
+from concurrent.futures import ThreadPoolExecutor
+from queue import Empty, Queue
+
+from backend import stream_gemini_response
 from campusmate_ui import campusmate_ui
 
 st.set_page_config(
@@ -157,46 +160,160 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
+@st.cache_resource
+def get_executor():
+    return ThreadPoolExecutor(max_workers=2)
+
+
+def run_gemini_stream(messages_snapshot, output_queue):
+    try:
+        for chunk in stream_gemini_response(messages_snapshot):
+            output_queue.put(("chunk", chunk))
+    except Exception as e:
+        output_queue.put(("error", str(e)))
+    finally:
+        output_queue.put(("done", None))
+
+
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-result = campusmate_ui(
-    messages=st.session_state.messages,
-    profile_name="Sufi",
-    college="M.S. Ramaiah",
-    model_name="gemini-3.1-flash-lite",
-)
+if "stream_queue" not in st.session_state:
+    st.session_state.stream_queue = None
 
-submitted = getattr(result, "submitted_prompt", None) if result else None
-clear_requested = getattr(result, "clear_requested", None) if result else None
+if "stream_buffer" not in st.session_state:
+    st.session_state.stream_buffer = ""
 
-if clear_requested:
-    st.session_state.messages = []
-    st.session_state.pop("last_processed_request_id", None)
-    st.rerun()
+if "stream_request_id" not in st.session_state:
+    st.session_state.stream_request_id = None
 
-if submitted and submitted.get("text"):
-    request_id = submitted.get("id")
-    last_processed = st.session_state.get("last_processed_request_id")
+if "last_processed_request_id" not in st.session_state:
+    st.session_state.last_processed_request_id = None
 
-    if request_id != last_processed:
-        question = submitted["text"]
-        st.session_state.last_processed_request_id = request_id
 
-        st.session_state.messages.append(
-            {
-                "role": "user",
-                "content": question,
-            }
-        )
+@st.fragment(run_every=0.15, key="campusmate_chat")
+def campusmate_chat():
 
-        answer = get_gemini_response(question)
+    result = campusmate_ui(
+        messages=st.session_state.messages,
+        profile_name="Sufi",
+        college="M.S. Ramaiah",
+        model_name="gemini-3.1-flash-lite",
+    )
 
-        st.session_state.messages.append(
-            {
-                "role": "assistant",
-                "content": answer,
-            }
-        )
+    submitted = getattr(result, "submitted_prompt", None) if result else None
+    clear_requested = (
+        getattr(result, "clear_requested", None)
+        if result
+        else None
+    )
 
-        st.rerun()
+    if clear_requested:
+        st.session_state.messages = []
+        st.session_state.stream_queue = None
+        st.session_state.stream_buffer = ""
+        st.session_state.stream_request_id = None
+        st.session_state.last_processed_request_id = None
+        return
+
+    if submitted and submitted.get("text"):
+        request_id = submitted.get("id")
+
+        if (
+            request_id
+            and request_id != st.session_state.last_processed_request_id
+            and st.session_state.stream_queue is None
+        ):
+            question = submitted["text"]
+
+            st.session_state.last_processed_request_id = request_id
+            st.session_state.stream_request_id = request_id
+            st.session_state.stream_buffer = ""
+
+            st.session_state.messages.append(
+                {
+                    "role": "user",
+                    "content": question,
+                }
+            )
+
+            messages_snapshot = [
+                dict(message)
+                for message in st.session_state.messages
+            ]
+
+            output_queue = Queue()
+            st.session_state.stream_queue = output_queue
+
+            get_executor().submit(
+                run_gemini_stream,
+                messages_snapshot,
+                output_queue,
+            )
+
+    output_queue = st.session_state.stream_queue
+
+    if output_queue is not None:
+        finished = False
+
+        while True:
+            try:
+                event, value = output_queue.get_nowait()
+            except Empty:
+                break
+
+            if event == "chunk":
+                st.session_state.stream_buffer += value
+
+                if (
+                    st.session_state.messages
+                    and st.session_state.messages[-1]["role"]
+                    == "assistant"
+                ):
+                    st.session_state.messages[-1]["content"] = (
+                        st.session_state.stream_buffer
+                    )
+                else:
+                    st.session_state.messages.append(
+                        {
+                            "role": "assistant",
+                            "content": (
+                                st.session_state.stream_buffer
+                            ),
+                        }
+                    )
+
+            elif event == "error":
+                st.session_state.stream_buffer = (
+                    "⚠️ **Gemini error:**\n\n"
+                    f"```text\n{value}\n```"
+                )
+
+                if (
+                    st.session_state.messages
+                    and st.session_state.messages[-1]["role"]
+                    == "assistant"
+                ):
+                    st.session_state.messages[-1]["content"] = (
+                        st.session_state.stream_buffer
+                    )
+                else:
+                    st.session_state.messages.append(
+                        {
+                            "role": "assistant",
+                            "content": (
+                                st.session_state.stream_buffer
+                            ),
+                        }
+                    )
+
+            elif event == "done":
+                finished = True
+
+        if finished:
+            st.session_state.stream_queue = None
+            st.session_state.stream_request_id = None
+
+
+campusmate_chat()
