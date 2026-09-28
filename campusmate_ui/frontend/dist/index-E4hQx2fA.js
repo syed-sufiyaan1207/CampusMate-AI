@@ -14797,9 +14797,33 @@ function Ad(e) {
 	return e.split(/(```[\s\S]*?```)/g).map((e, t) => {
 		if (e.startsWith("```")) {
 			let n = e.replace(/^```\w*\n?/, "").replace(/```$/, "").trimEnd();
-			return /* @__PURE__ */ (0, V.jsx)("pre", {
-				className: "code-block",
-				children: /* @__PURE__ */ (0, V.jsx)("code", { children: n })
+			return /* @__PURE__ */ (0, V.jsxs)("div", {
+				className: "code-block-wrap",
+				children: [/* @__PURE__ */ (0, V.jsxs)("div", {
+					className: "code-block-header",
+					children: [/* @__PURE__ */ (0, V.jsx)("span", {
+						className: "code-block-label",
+						children: "Code"
+					}), /* @__PURE__ */ (0, V.jsx)("button", {
+						type: "button",
+						className: "code-copy-button",
+						onClick: async (e) => {
+							let t = e.currentTarget;
+							try {
+								await navigator.clipboard.writeText(n), t.dataset.copied = "true", window.setTimeout(() => {
+									delete t.dataset.copied;
+								}, 1500);
+							} catch {
+								delete t.dataset.copied;
+							}
+						},
+						"aria-label": "Copy code",
+						children: "Copy"
+					})]
+				}), /* @__PURE__ */ (0, V.jsx)("pre", {
+					className: "code-block",
+					children: /* @__PURE__ */ (0, V.jsx)("code", { children: n })
+				})]
 			}, t);
 		}
 		let n = e.split("\n");

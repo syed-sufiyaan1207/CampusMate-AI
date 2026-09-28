@@ -122,6 +122,41 @@ button { border: 0; }
 .message-meta { color:var(--muted); font-size:9px; font-weight:800; margin:2px 0 7px; letter-spacing:.05em; }
 .message-text { font-size:12px; line-height:1.7; color:var(--text); }
 .user .message-text { display:inline-block; text-align:left; background:var(--panel-2); border:1px solid var(--line); border-radius:14px 4px 14px 14px; padding:10px 13px; }
+.code-block-wrap {
+  position: relative;
+  margin: 12px 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.code-block-label {
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+.code-copy-button {
+  border: 0;
+  border-radius: 7px;
+  padding: 5px 9px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.code-copy-button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .code-block { overflow:auto; padding:12px; margin:10px 0; border:1px solid var(--line); border-radius:10px; background:#05070b; color:#e7edf7; font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; text-align:left; }
 .light .code-block { background:#10131a; }
 .message-actions { display:flex; gap:4px; margin-top:8px; }
@@ -564,4 +599,13 @@ button { border: 0; }
 
 .attach-button:hover {
   background: rgba(255,255,255,.08);
+}
+
+.code-copy-button[data-copied="true"] {
+  font-size: 0 !important;
+}
+
+.code-copy-button[data-copied="true"]::after {
+  content: "Copied \2713";
+  font-size: 12px;
 }

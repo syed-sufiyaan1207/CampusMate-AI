@@ -127,9 +127,36 @@ function formatMarkdown(text: string) {
         .trimEnd()
 
       return (
-        <pre className="code-block" key={blockIndex}>
-          <code>{code}</code>
-        </pre>
+        <div className="code-block-wrap" key={blockIndex}>
+          <div className="code-block-header">
+            <span className="code-block-label">Code</span>
+            <button
+          type="button"
+          className="code-copy-button"
+          onClick={async (event) => {
+            const button = event.currentTarget
+
+            try {
+              await navigator.clipboard.writeText(code)
+
+              button.dataset.copied = "true"
+
+              window.setTimeout(() => {
+                delete button.dataset.copied
+              }, 1500)
+            } catch {
+              delete button.dataset.copied
+            }
+          }}
+          aria-label="Copy code"
+        >
+          Copy
+        </button>
+          </div>
+          <pre className="code-block">
+            <code>{code}</code>
+          </pre>
+        </div>
       )
     }
 
