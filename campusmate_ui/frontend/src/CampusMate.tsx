@@ -28,6 +28,9 @@ import {
 } from "lucide-react"
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "./lib/utils"
+import { QuizFullscreen } from "./quiz/QuizFullscreen"
+import { useQuizSession } from "./quiz/useQuizSession"
+import { filterInternalQuizMessages } from "./quiz/filterMessages"
 
 export type ChatMessage = {
   role: "user" | "assistant"
@@ -71,6 +74,9 @@ const examples = [
   { label: "Exams", prompt: "Explain the OSI model in 5 marks exam POV" },
   { label: "Projects", prompt: "Help me improve my CampusMate AI project" },
 ]
+
+const buildV1QuizPrompt = (topic: string) =>
+  `Quiz me on ${topic}. Give me one MCQ at a time, wait for my answer, then tell me whether I am correct and continue.`
 
 function formatInlineMarkdown(text: string) {
   const parts = text.split(
@@ -290,16 +296,6 @@ const CampusMate = ({
     }
   }, [mode])
 
-  const filteredMessages = useMemo(() => {
-    const query = search.trim().toLowerCase()
-
-    if (!query) return messages
-
-    return messages.filter((m) =>
-      m.content.toLowerCase().includes(query)
-    )
-  }, [messages, search])
-
   const sendPrompt = (prompt: string) => {
     const text = prompt.trim()
 
@@ -393,6 +389,7 @@ const CampusMate = ({
     setInput("")
     setSearch("")
     setMode(null)
+    quiz.clearRequests()
 
     setTriggerValue(
       "clear_requested",
@@ -421,9 +418,42 @@ const CampusMate = ({
     }
   }
 
+  const quiz = useQuizSession(sendPrompt)
+
+  /**
+   * The quiz generation prompt and its structured reply are implementation
+   * detail, so they are kept out of the chat transcript. Only the exact
+   * request/response pair recorded by the quiz session is removed; every other
+   * message, including normal replies that contain JSON, renders unchanged.
+   */
+  const visibleMessages = useMemo(
+    () => filterInternalQuizMessages(messages, quiz.requests),
+    [messages, quiz.requests]
+  )
+
+  const filteredMessages = useMemo(() => {
+    const query = search.trim().toLowerCase()
+
+    if (!query) return visibleMessages
+
+    return visibleMessages.filter((m) =>
+      m.content.toLowerCase().includes(query)
+    )
+  }, [visibleMessages, search])
+
+  useEffect(() => {
+    quiz.sync(messages)
+  }, [messages, quiz.sync])
+
   const closeStudyMode = () => {
     setStudyModeOpen(false)
     setStudyActivity(null)
+    quiz.reset()
+  }
+
+  const returnToStudyModeSelection = () => {
+    if (quiz.topic) setStudyTopic(quiz.topic)
+    quiz.goBack()
   }
 
   const startStudySession = () => {
@@ -436,14 +466,28 @@ const CampusMate = ({
     const prompts = {
       Learn: `Teach me ${topic} step-by-step in simple terms. Explain the concepts clearly and give examples.`,
       Practice: `Help me practice ${topic}. Give me questions one at a time and wait for my answer before continuing.`,
-      Quiz: `Quiz me on ${topic}. Give me one MCQ at a time, wait for my answer, then tell me whether I am correct and continue.`,
+      Quiz: buildV1QuizPrompt(topic),
       Revise: `Help me revise ${topic}. Give me concise revision notes with key points, important terms, and exam-focused information.`,
+    }
+
+    if (activity === "Quiz") {
+      quiz.startQuiz(topic, messages.length)
+      return
     }
 
     setStudyModeOpen(false)
     setStudyTopic("")
     setStudyActivity(null)
     sendPrompt(prompts[activity])
+  }
+
+  const fallbackToChatQuiz = () => {
+    const topic = quiz.topic || studyTopic.trim()
+
+    quiz.reset()
+    setStudyModeOpen(false)
+    setStudyActivity(null)
+    sendPrompt(buildV1QuizPrompt(topic))
   }
 
   const selectMode = (
@@ -560,13 +604,13 @@ const CampusMate = ({
             <div className="side-section history-section">
               <div className="section-label">Recent</div>
 
-              {messages.length === 0 ? (
+              {visibleMessages.length === 0 ? (
                 <div className="empty-history">
                   Your conversations will appear here.
                 </div>
               ) : (
                 <div className="history-list">
-                  {messages
+                  {visibleMessages
                     .filter((m) => m.role === "user")
                     .slice(-7)
                     .reverse()
@@ -620,7 +664,7 @@ const CampusMate = ({
       </aside>
 
       <AnimatePresence>
-        {studyModeOpen && (
+        {studyModeOpen && quiz.phase === "idle" && (
           <motion.div
             className="settings-overlay"
             initial={{ opacity: 0 }}
@@ -642,9 +686,7 @@ const CampusMate = ({
                     <GraduationCap size={20} />
                     <h2>Study Mode</h2>
                   </div>
-                  <p>
-                    Choose a topic and how you want to study it.
-                  </p>
+                  <p>Choose a topic and how you want to study it.</p>
                 </div>
 
                 <button
@@ -657,66 +699,82 @@ const CampusMate = ({
               </div>
 
               <div className="study-mode-content">
-                <div className="study-mode-field">
-                  <label htmlFor="study-topic">
-                    What do you want to study?
-                  </label>
+                <>
+                    <div className="study-mode-field">
+                      <label htmlFor="study-topic">
+                        What do you want to study?
+                      </label>
 
-                  <input
-                    id="study-topic"
-                    className="study-topic-input"
-                    value={studyTopic}
-                    onChange={(e) => setStudyTopic(e.target.value)}
-                    placeholder="e.g. Decision Trees, OSI Model, Python..."
-                    autoFocus
-                  />
-                </div>
+                      <input
+                        id="study-topic"
+                        className="study-topic-input"
+                        value={studyTopic}
+                        onChange={(e) => setStudyTopic(e.target.value)}
+                        placeholder="e.g. Decision Trees, OSI Model, Python..."
+                        autoFocus
+                      />
+                    </div>
 
-                <div className="study-mode-field">
-                  <label>Choose your activity</label>
+                    <div className="study-mode-field">
+                      <label>Choose your activity</label>
 
-                  <div className="study-activity-grid">
-                    {(
-                      [
-                        [BookOpen, "Learn", "Understand the topic"],
-                        [PenLine, "Practice", "Practice questions"],
-                        [ListChecks, "Quiz", "Test your knowledge"],
-                        [RefreshCw, "Revise", "Quick revision"],
-                      ] as const
-                    ).map(([Icon, activity, description]) => (
-                      <button
-                        key={activity}
-                        type="button"
-                        className={cn(
-                          "study-activity-card",
-                          studyActivity === activity && "active"
-                        )}
-                        onClick={() => setStudyActivity(activity)}
-                      >
-                        <span className="study-activity-icon">
-                          <Icon size={20} />
-                        </span>
-                        <strong>{activity}</strong>
-                        <span>{description}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                      <div className="study-activity-grid">
+                        {(
+                          [
+                            [BookOpen, "Learn", "Understand the topic"],
+                            [PenLine, "Practice", "Practice questions"],
+                            [ListChecks, "Quiz", "Test your knowledge"],
+                            [RefreshCw, "Revise", "Quick revision"],
+                          ] as const
+                        ).map(([Icon, activity, description]) => (
+                          <button
+                            key={activity}
+                            type="button"
+                            className={cn(
+                              "study-activity-card",
+                              studyActivity === activity && "active"
+                            )}
+                            onClick={() => setStudyActivity(activity)}
+                          >
+                            <span className="study-activity-icon">
+                              <Icon size={20} />
+                            </span>
+                            <strong>{activity}</strong>
+                            <span>{description}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                <button
-                  type="button"
-                  className="study-start-button"
-                  disabled={
-                    !studyTopic.trim() || !studyActivity || isProcessing
-                  }
-                  onClick={startStudySession}
-                >
-                  <GraduationCap size={17} />
-                  Start Study Session
-                </button>
+                    <button
+                      type="button"
+                      className="study-start-button"
+                      disabled={
+                        !studyTopic.trim() ||
+                        !studyActivity ||
+                        isProcessing
+                      }
+                      onClick={startStudySession}
+                    >
+                      <GraduationCap size={17} />
+                      Start Study Session
+                    </button>
+                </>
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {studyModeOpen && quiz.phase !== "idle" && (
+          <QuizFullscreen
+            quiz={quiz}
+            onRetry={() => quiz.retry(messages.length)}
+            onFallback={fallbackToChatQuiz}
+            onBack={returnToStudyModeSelection}
+            onExit={closeStudyMode}
+          />
         )}
       </AnimatePresence>
 
@@ -1071,7 +1129,7 @@ const CampusMate = ({
           className="chat-area"
           aria-live="polite"
         >
-          {messages.length === 0 ? (
+          {visibleMessages.length === 0 ? (
             <motion.div
               className="welcome"
               initial={{
@@ -1353,7 +1411,7 @@ const CampusMate = ({
               </div>
 
               <div className="composer-hint">
-                {messages.length} messages · Gemini powered
+                {visibleMessages.length} messages · Gemini powered
               </div>
             </div>
           </form>
