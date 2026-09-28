@@ -9,10 +9,13 @@ import {
   Clipboard,
   Copy,
   GraduationCap,
+  ListChecks,
   Menu,
   Moon,
   PanelLeft,
+  PenLine,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Settings2,
@@ -252,6 +255,11 @@ const CampusMate = ({
   const [mode, setMode] = useState<
     "AI / ML" | "Exam mode" | "Viva mode" | "Projects" | null
   >(null)
+  const [studyModeOpen, setStudyModeOpen] = useState(false)
+  const [studyTopic, setStudyTopic] = useState("")
+  const [studyActivity, setStudyActivity] = useState<
+    "Learn" | "Practice" | "Quiz" | "Revise" | null
+  >(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -413,6 +421,31 @@ const CampusMate = ({
     }
   }
 
+  const closeStudyMode = () => {
+    setStudyModeOpen(false)
+    setStudyActivity(null)
+  }
+
+  const startStudySession = () => {
+    const topic = studyTopic.trim()
+
+    if (!topic || !studyActivity || isProcessing) return
+
+    const activity = studyActivity
+
+    const prompts = {
+      Learn: `Teach me ${topic} step-by-step in simple terms. Explain the concepts clearly and give examples.`,
+      Practice: `Help me practice ${topic}. Give me questions one at a time and wait for my answer before continuing.`,
+      Quiz: `Quiz me on ${topic}. Give me one MCQ at a time, wait for my answer, then tell me whether I am correct and continue.`,
+      Revise: `Help me revise ${topic}. Give me concise revision notes with key points, important terms, and exam-focused information.`,
+    }
+
+    setStudyModeOpen(false)
+    setStudyTopic("")
+    setStudyActivity(null)
+    sendPrompt(prompts[activity])
+  }
+
   const selectMode = (
     nextMode: "AI / ML" | "Exam mode" | "Viva mode" | "Projects"
   ) => {
@@ -489,6 +522,18 @@ const CampusMate = ({
 
             <div className="side-section">
               <div className="section-label">Quick modes</div>
+
+              <button
+                className={cn(
+                  "side-link",
+                  "study-mode-link",
+                  studyModeOpen && "active"
+                )}
+                onClick={() => setStudyModeOpen(true)}
+              >
+                <GraduationCap size={16} />
+                <span>Study Mode</span>
+              </button>
 
               {(
                 [
@@ -573,6 +618,107 @@ const CampusMate = ({
           </>
         )}
       </aside>
+
+      <AnimatePresence>
+        {studyModeOpen && (
+          <motion.div
+            className="settings-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeStudyMode}
+          >
+            <motion.div
+              className="settings-panel study-mode-panel"
+              initial={{ opacity: 0, x: 30, scale: 0.98 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 30, scale: 0.98 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="settings-header">
+                <div>
+                  <div className="settings-title-row">
+                    <GraduationCap size={20} />
+                    <h2>Study Mode</h2>
+                  </div>
+                  <p>
+                    Choose a topic and how you want to study it.
+                  </p>
+                </div>
+
+                <button
+                  className="icon-button"
+                  onClick={closeStudyMode}
+                  aria-label="Close Study Mode"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="study-mode-content">
+                <div className="study-mode-field">
+                  <label htmlFor="study-topic">
+                    What do you want to study?
+                  </label>
+
+                  <input
+                    id="study-topic"
+                    className="study-topic-input"
+                    value={studyTopic}
+                    onChange={(e) => setStudyTopic(e.target.value)}
+                    placeholder="e.g. Decision Trees, OSI Model, Python..."
+                    autoFocus
+                  />
+                </div>
+
+                <div className="study-mode-field">
+                  <label>Choose your activity</label>
+
+                  <div className="study-activity-grid">
+                    {(
+                      [
+                        [BookOpen, "Learn", "Understand the topic"],
+                        [PenLine, "Practice", "Practice questions"],
+                        [ListChecks, "Quiz", "Test your knowledge"],
+                        [RefreshCw, "Revise", "Quick revision"],
+                      ] as const
+                    ).map(([Icon, activity, description]) => (
+                      <button
+                        key={activity}
+                        type="button"
+                        className={cn(
+                          "study-activity-card",
+                          studyActivity === activity && "active"
+                        )}
+                        onClick={() => setStudyActivity(activity)}
+                      >
+                        <span className="study-activity-icon">
+                          <Icon size={20} />
+                        </span>
+                        <strong>{activity}</strong>
+                        <span>{description}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="study-start-button"
+                  disabled={
+                    !studyTopic.trim() || !studyActivity || isProcessing
+                  }
+                  onClick={startStudySession}
+                >
+                  <GraduationCap size={17} />
+                  Start Study Session
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {settingsOpen && (
