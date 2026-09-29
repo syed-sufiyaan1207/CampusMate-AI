@@ -2,7 +2,13 @@
 __pycache__/
 *.pyc
 node_modules/
+
+# The whole .streamlit/ directory is local-only. It holds secrets.toml (Gemini
+# key, Google OAuth client id/secret, cookie_secret) and must never be staged.
+# Narrower to secrets.toml alone would still let the rest of the folder through.
+.streamlit/
 .streamlit/secrets.toml
+
 .env
 .env.*
 
@@ -11,3 +17,18 @@ node_modules/
 .streamlit/secrets.toml
 
 campusmate_ui/frontend/src/.idea/
+
+# V3 Chat History. The real database lives outside the repository
+# (%LOCALAPPDATA%\CampusMate by default, or $CAMPUSMATE_HISTORY_DB), but these
+# patterns are a second line of defence so transcript data can never be
+# committed if someone points the override at the project directory.
+#
+# Note: campusmate_ui/frontend/dist/ is intentionally still tracked in this
+# repository, so it is NOT ignored here.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+campusmate_history.db
+owner_id

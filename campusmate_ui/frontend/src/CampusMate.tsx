@@ -1,4 +1,4 @@
-﻿import { FrontendRendererArgs } from "@streamlit/component-v2-lib"
+import { FrontendRendererArgs } from "@streamlit/component-v2-lib"
 import { AnimatePresence, motion } from "motion/react"
 import {
   BookOpen,
@@ -26,19 +26,40 @@ import {
   Zap,
   Paperclip,
 } from "lucide-react"
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react"
+import {
+  FormEvent,
+  ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { cn } from "./lib/utils"
 import { QuizFullscreen } from "./quiz/QuizFullscreen"
 import { useQuizSession } from "./quiz/useQuizSession"
-import { filterInternalQuizMessages } from "./quiz/filterMessages"
+import {
+  filterInternalQuizMessages,
+  isInternalQuizMessage,
+} from "./quiz/filterMessages"
+import { ConversationList } from "./chat/ConversationList"
+import { useConversations } from "./chat/useConversations"
+import type {
+  ChatMessage,
+  ConversationSummary,
+  TriggerSetter,
+} from "./chat/types"
 
-export type ChatMessage = {
-  role: "user" | "assistant"
-  content: string
-}
+export type { ChatMessage }
 
 export type CampusMateStateShape = {
-  submitted_prompt: { id: string; text: string } | null
+  submitted_prompt: {
+    id: string
+    text: string
+    file_name: string | null
+    file_data: string | null
+    file_type: string | null
+    file_size: number | null
+  } | null
   file_uploaded: {
     id: string
     name: string
@@ -53,6 +74,14 @@ export type CampusMateStateShape = {
   } | null
   clear_requested: string | null
   theme: "light" | "dark"
+  new_conversation: { id: string; quizActive: boolean } | null
+  open_conversation: { id: string; quizActive: boolean } | null
+  delete_conversation: { id: string; quizActive: boolean } | null
+  persist_signal: {
+    id: string
+    quizInternalIndices: number[]
+  } | null
+  quiz_context: { id: string; baselines: number[] } | null
 }
 
 export type CampusMateDataShape = {
@@ -60,6 +89,9 @@ export type CampusMateDataShape = {
   profileName: string
   college: string
   modelName: string
+  conversations: ConversationSummary[]
+  activeConversationId: string | null
+  pending: boolean
 }
 
 export type CampusMateProps = Pick<
@@ -239,11 +271,48 @@ function formatMarkdown(text: string) {
   })
 }
 
+/**
+ * Render cache for `formatMarkdown`.
+ *
+ * The component is redelivered its props roughly every 0.15s by the fragment
+ * tick, and each delivery produces brand new message objects, so every message
+ * re-parses its markdown on every tick even when the text has not changed. With
+ * a long conversation that is the bulk of the frame cost and it is what makes
+ * the UI feel laggy.
+ *
+ * The nodes are immutable React elements keyed by their own position, so
+ * returning the same element for the same text is safe. Bounded so a very long
+ * session cannot grow it without limit; the oldest entry is dropped first.
+ */
+const MARKDOWN_CACHE_LIMIT = 300
+const markdownCache = new Map<string, ReactNode>()
+
+function renderMarkdown(text: string) {
+  const cached = markdownCache.get(text)
+
+  if (cached) return cached
+
+  const node = formatMarkdown(text)
+
+  markdownCache.set(text, node)
+
+  if (markdownCache.size > MARKDOWN_CACHE_LIMIT) {
+    const oldest = markdownCache.keys().next().value
+
+    if (oldest !== undefined) markdownCache.delete(oldest)
+  }
+
+  return node
+}
+
 const CampusMate = ({
   messages,
   profileName,
   college,
   modelName,
+  conversations,
+  activeConversationId,
+  pending,
   setStateValue,
   setTriggerValue,
 }: CampusMateProps) => {
@@ -254,6 +323,7 @@ const CampusMate = ({
     name: string
     data: string
     type: string
+    size: number
   } | null>(null)
   const [search, setSearch] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -268,33 +338,63 @@ const CampusMate = ({
   >(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
   const bottomRef = useRef<HTMLDivElement>(null)
   const composerInputRef = useRef<HTMLTextAreaElement>(null)
+  const activeConversationIdRef = useRef<string | null>(
+    activeConversationId
+  )
 
-  const isProcessing =
-    isSubmitting ||
-    (messages.length > 0 &&
-      messages[messages.length - 1]?.role === "user")
+  activeConversationIdRef.current = activeConversationId
+
+  /**
+   * `pending` is the server's explicit signal that this conversation is
+   * between "question sent" and "assistant finished". V2 guessed the same
+   * thing from the last message's role, which made the UI briefly look idle
+   * on an empty or restored conversation, and it never reflected the state
+   * after a reload. The server now owns it, and the role heuristic is kept
+   * only as a same-tick bridge so the composer does not flicker between the
+   * click and the first rerun carrying `pending`.
+   */
+  const isProcessing = pending || isSubmitting
+
+  /**
+   * Releases the optimistic submit flag once the server reports the turn done.
+   *
+   * `sendPrompt` raises `isSubmitting` immediately so the composer does not
+   * flicker before the first rerun carrying `pending`. It used to be cleared by
+   * an effect keyed on "the last message is an assistant message", but V3 moved
+   * that decision to the server and the old effect went with it, leaving the
+   * setter with no call site. The flag then latched true for the rest of the
+   * session, which pinned `isProcessing` high, and with it `switchLocked`.
+   * That disabled every row in the sidebar and made `openConversation` return
+   * before it ever raised the trigger, so clicking a conversation did nothing.
+   *
+   * The release waits for `pending` to have gone true first. Clearing on a bare
+   * `!pending` would fire on the very next tick, before the server had even
+   * accepted the prompt, and reproduce the flicker this flag exists to prevent.
+   */
+  const turnStartedRef = useRef(false)
+
+  if (pending) turnStartedRef.current = true
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [messages.length])
-
-  useEffect(() => {
-    if (
-      isSubmitting &&
-      messages.length > 0 &&
-      messages[messages.length - 1]?.role === "assistant"
-    ) {
-      setIsSubmitting(false)
+    if (!isSubmitting) {
+      turnStartedRef.current = false
+      return
     }
-  }, [messages, isSubmitting])
 
-  useEffect(() => {
-    if (mode && input && !input.startsWith(`${mode}: `)) {
-      setInput(`${mode}: ${input}`)
-    }
-  }, [mode])
+    if (pending) return
+
+    const last = messages[messages.length - 1]
+    const answered = last?.role === "assistant"
+
+    if (!turnStartedRef.current && !answered) return
+
+    turnStartedRef.current = false
+    setIsSubmitting(false)
+  }, [isSubmitting, pending, messages])
 
   const sendPrompt = (prompt: string) => {
     const text = prompt.trim()
@@ -302,17 +402,164 @@ const CampusMate = ({
     if ((!text && !attachedFile) || isProcessing) return
 
     setInput("")
-    setSearch("")
     setIsSubmitting(true)
 
+    // `search` is deliberately not cleared here. It now filters the sidebar
+    // conversation titles, and that filter should survive a message being
+    // sent inside the conversation being viewed.
     setTriggerValue("submitted_prompt", {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       text,
       file_name: attachedFile?.name ?? null,
       file_data: attachedFile?.data ?? null,
       file_type: attachedFile?.type ?? null,
+      file_size: attachedFile?.size ?? null,
     })
   }
+
+  const quiz = useQuizSession(sendPrompt)
+
+  /**
+   * True while a quiz is generating, running, or showing results. Switching
+   * conversations is refused in that window: the quiz session is browser-side
+   * state, so replacing the transcript underneath it would corrupt both.
+   */
+  const quizActive = quiz.phase !== "idle"
+
+  /**
+   * Indices of messages that belong to a quiz generation round.
+   *
+   * Two sources are combined on purpose:
+   *  - `kind === "quiz_internal"`, stamped by the server from an earlier round,
+   *    so it still holds after a browser refresh.
+   *  - the live `quiz.requests` baselines, which cover the round that is still
+   *    streaming and has not been stamped yet.
+   *
+   * This list is reported to the server, which is the only place that can
+   * persist it. Re-deriving it in the browser on load is precisely the V2 bug
+   * that let raw quiz prompts reappear after a reload, and guessing it from
+   * message text would hide legitimate replies that merely contain JSON.
+   */
+  const internalQuizIndices = useMemo(() => {
+    const indices: number[] = []
+
+    messages.forEach((_, index) => {
+      if (
+        messages[index]?.kind === "quiz_internal" ||
+        isInternalQuizMessage(messages, quiz.requests, index)
+      ) {
+        indices.push(index)
+      }
+    })
+
+    return indices
+  }, [messages, quiz.requests])
+
+  /**
+   * Conversation switching is refused while a response is streaming or a
+   * fullscreen quiz is live. Reloading the transcript mid-stream would route
+   * the assistant's remaining chunks into a different conversation.
+   */
+
+  const {
+    visibleConversations,
+    openConversation,
+    startNewConversation,
+    deleteConversation,
+  } = useConversations({
+    conversations,
+    activeConversationId,
+    search,
+    now,
+    locked: switchLocked,
+    quizActive,
+    // Streamlit types `setTriggerValue` against the entire state shape, which
+    // is wider than the keys this hook writes, so a direct assignment fails
+    // parameter-variance checking. Narrowed once here; the hook only ever
+    // writes the names declared in `ConversationTriggerName`.
+    setTriggerValue: setTriggerValue as unknown as TriggerSetter,
+  })
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+  }, [messages.length])
+
+  // Keeps the sidebar's relative timestamps honest without re-rendering the
+  // transcript, and only ticks while a response is actually in flight.
+  useEffect(() => {
+    if (!isProcessing) return
+
+    const timer = window.setInterval(
+      () => setNow(Date.now()),
+      30_000
+    )
+
+    return () => window.clearInterval(timer)
+  }, [isProcessing])
+
+  /**
+   * Reports a completed assistant turn back to Python, together with the
+   * indices that belong to a quiz generation round.
+   *
+   * The server already persists on its own `done` event; this second,
+   * idempotent signal is what carries the quiz indices, because only the
+   * browser knows them. It is keyed on message content so a re-render cannot
+   * fire it repeatedly.
+   */
+  const lastSignalledRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (isProcessing) return
+
+    const last = messages[messages.length - 1]
+
+    if (!last || last.role !== "assistant" || !last.content.trim()) {
+      return
+    }
+
+    if (lastSignalledRef.current === last.content) return
+
+    lastSignalledRef.current = last.content
+
+    setTriggerValue("persist_signal", {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      quizInternalIndices: internalQuizIndices,
+    })
+  }, [isProcessing, messages, internalQuizIndices, setTriggerValue])
+
+  /**
+   * Reports quiz request baselines to Python as soon as the browser knows them,
+   * which is before the assistant reply exists.
+   *
+   * This is the signal that makes the guarantee airtight. Marking the request
+   * on turn completion instead would leave a window in which the raw quiz JSON
+   * had already been written to disk as an ordinary message; if the app were
+   * closed in that window the raw prompt would come back permanently visible
+   * and would be replayed into Gemini context. The reply inherits the kind of
+   * the message it answers, so the whole pair is marked from the first chunk.
+   */
+  const reportedBaselinesRef = useRef<string>("")
+
+  useEffect(() => {
+    const key = quiz.requests
+      .map((request) => request.baseline)
+      .join(",")
+
+    if (!key || key === reportedBaselinesRef.current) return
+
+    reportedBaselinesRef.current = key
+
+    setTriggerValue("quiz_context", {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      baselines: quiz.requests.map((request) => request.baseline),
+    })
+  }, [quiz.requests, setTriggerValue])
+
+  useEffect(() => {
+    if (mode && input && !input.startsWith(`${mode}: `)) {
+      setInput(`${mode}: ${input}`)
+    }
+  }, [mode])
 
   const handleFileSelect = (
     event: React.ChangeEvent<HTMLInputElement>
@@ -355,10 +602,13 @@ const CampusMate = ({
         type: isPdf ? "application/pdf" : "text/plain",
       }
 
+      // `size` travels with the request so the server can persist attachment
+      // metadata alongside the message. The file body itself is never stored.
       setAttachedFile({
         name: filePayload.name,
         data: filePayload.data,
         type: filePayload.type,
+        size: file.size,
       })
 
       setStateValue("uploaded_file", filePayload)
@@ -385,11 +635,30 @@ const CampusMate = ({
     sendPrompt(input)
   }
 
+  /**
+   * Clear Chat deletes the active conversation from the store and reopens an
+   * empty chat. The confirmation lives in the sidebar, so this is only called
+   * once the user has accepted it.
+   *
+   * `quiz.clearRequests()` is still required: the recorded baselines point into
+   * the transcript that is about to be discarded, and a later message landing
+   * on a stale index must not be hidden by mistake.
+   */
   const clearChat = () => {
     setInput("")
     setSearch("")
     setMode(null)
+    setAttachedFile(null)
     quiz.clearRequests()
+
+    const target = activeConversationIdRef.current
+
+    if (target) {
+      // Routed through the normal delete path so the store, the sidebar list,
+      // and the active pointer all stay consistent.
+      deleteConversation(target)
+      return
+    }
 
     setTriggerValue(
       "clear_requested",
@@ -418,28 +687,30 @@ const CampusMate = ({
     }
   }
 
-  const quiz = useQuizSession(sendPrompt)
-
   /**
-   * The quiz generation prompt and its structured reply are implementation
-   * detail, so they are kept out of the chat transcript. Only the exact
-   * request/response pair recorded by the quiz session is removed; every other
-   * message, including normal replies that contain JSON, renders unchanged.
+   * The transcript as it should be rendered.
+   *
+   * Two filters are applied, and the distinction matters:
+   *  - `kind === "quiz_internal"` is what the server persisted, so it keeps
+   *    working across a browser refresh. This is the fix for the V2 bug where
+   *    the raw quiz prompt and sentinel JSON reappeared after a reload,
+   *    because the old filter relied on browser-only baselines.
+   *  - `filterInternalQuizMessages` hides the round that is still streaming
+   *    and has not been stamped yet.
+   *
+   * Nothing is inferred from message text, so a legitimate reply that happens
+   * to contain JSON still renders.
    */
   const visibleMessages = useMemo(
-    () => filterInternalQuizMessages(messages, quiz.requests),
+    () =>
+      filterInternalQuizMessages(
+        messages.filter(
+          (message) => message.kind !== "quiz_internal"
+        ),
+        quiz.requests
+      ),
     [messages, quiz.requests]
   )
-
-  const filteredMessages = useMemo(() => {
-    const query = search.trim().toLowerCase()
-
-    if (!query) return visibleMessages
-
-    return visibleMessages.filter((m) =>
-      m.content.toLowerCase().includes(query)
-    )
-  }, [visibleMessages, search])
 
   useEffect(() => {
     quiz.sync(messages)
@@ -542,8 +813,8 @@ const CampusMate = ({
             "new-chat",
             !sidebarOpen && "icon-only"
           )}
-          onClick={clearChat}
-          disabled={isProcessing}
+          onClick={startNewConversation}
+          disabled={switchLocked}
         >
           <Plus size={17} />
           {sidebarOpen && <span>New chat</span>}
@@ -557,8 +828,8 @@ const CampusMate = ({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search this chat"
-                aria-label="Search this chat"
+                placeholder="Search conversations"
+                aria-label="Search conversations by title"
               />
 
               <span>Ctrl+K</span>
@@ -601,30 +872,23 @@ const CampusMate = ({
               ))}
             </div>
 
+            {/*
+              Real conversations now, not the last seven user messages of the
+              chat that happens to be open. The V2 list was derived from the
+              live transcript, so it could only ever show one conversation and
+              clicking a row just copied its text into the composer.
+            */}
             <div className="side-section history-section">
-              <div className="section-label">Recent</div>
+              <div className="section-label">Conversations</div>
 
-              {visibleMessages.length === 0 ? (
-                <div className="empty-history">
-                  Your conversations will appear here.
-                </div>
-              ) : (
-                <div className="history-list">
-                  {visibleMessages
-                    .filter((m) => m.role === "user")
-                    .slice(-7)
-                    .reverse()
-                    .map((m, i) => (
-                      <button
-                        key={`${m.content}-${i}`}
-                        className="history-item"
-                        onClick={() => setInput(m.content)}
-                      >
-                        <span>{m.content}</span>
-                      </button>
-                    ))}
-                </div>
-              )}
+              <ConversationList
+                conversations={visibleConversations}
+                activeConversationId={activeConversationId}
+                search={search}
+                now={now}
+                locked={switchLocked}
+                onOpen={openConversation}
+              />
             </div>
 
             <div className="sidebar-bottom">
@@ -642,14 +906,47 @@ const CampusMate = ({
                 </div>
               </button>
 
-              <button
-                className="side-link"
-                onClick={clearChat}
-                disabled={isProcessing}
-              >
-                <Trash2 size={16} />
-                <span>Clear chat</span>
-              </button>
+              {/*
+                Clear Chat removes the active conversation from the store, so
+                it is destructive and irreversible. A single click on "Clear
+                chat" in V2 wiped the transcript with no confirmation, and in
+                V3 that would also silently delete stored history.
+              */}
+              {confirmClear ? (
+                <div className="clear-confirm">
+                  <p>
+                    Delete this conversation? This cannot be undone.
+                  </p>
+
+                  <div className="clear-confirm-actions">
+                    <button
+                      className="clear-confirm-cancel"
+                      onClick={() => setConfirmClear(false)}
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      className="clear-confirm-accept"
+                      onClick={() => {
+                        setConfirmClear(false)
+                        clearChat()
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  className="side-link"
+                  onClick={() => setConfirmClear(true)}
+                  disabled={switchLocked}
+                >
+                  <Trash2 size={16} />
+                  <span>Clear chat</span>
+                </button>
+              )}
 
               <button
                 className="side-link"
@@ -1186,12 +1483,20 @@ const CampusMate = ({
           ) : (
             <div className="messages-wrap">
               <AnimatePresence initial={false}>
-                {filteredMessages.map((message, index) => (
+                {visibleMessages.map((message, index) => (
                   <motion.div
-                    key={`${index}-${message.role}-${message.content.slice(
-                      0,
-                      20
-                    )}`}
+                    /*
+                     * Server-generated stable id. The V2 key mixed in the array
+                     * index, so switching conversations reused keys across
+                     * different transcripts and React could keep stale
+                     * animation/child state attached to the wrong message.
+                     * The index remains only as a fallback for a legacy
+                     * transcript restored from before ids were persisted.
+                     */
+                    key={
+                      message.id ??
+                      `legacy-${index}-${message.role}`
+                    }
                     className={cn(
                       "message-row",
                       message.role
@@ -1231,7 +1536,7 @@ const CampusMate = ({
                       </div>
 
                       <div className="message-text">
-                        {formatMarkdown(message.content)}
+                        {renderMarkdown(message.content)}
                       </div>
 
                       {message.role === "assistant" && (
@@ -1296,13 +1601,6 @@ const CampusMate = ({
                   </div>
                 </motion.div>
               )}
-
-              {search.trim() &&
-                filteredMessages.length === 0 && (
-                  <div className="empty-history search-empty">
-                    No messages match "{search}".
-                  </div>
-                )}
 
               <div ref={bottomRef} />
             </div>
