@@ -347,6 +347,7 @@ const CampusMate = ({
   const composerInputRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
   const activeConversationIdRef = useRef<string | null>(
     activeConversationId
   )
@@ -1730,9 +1731,19 @@ const CampusMate = ({
               className="campusmate-file-input"
               type="file"
               accept="image/*"
+              onChange={handleFileSelect}
+              aria-label="Choose an image"
+            />
+
+            <input
+              ref={cameraInputRef}
+              id="campusmate-camera-input"
+              className="campusmate-file-input"
+              type="file"
+              accept="image/*"
               capture="environment"
               onChange={handleFileSelect}
-              aria-label="Take or choose a photo"
+              aria-label="Take a photo"
             />
 
             {attachedFile && (
@@ -1807,7 +1818,7 @@ const CampusMate = ({
                       role="menuitem"
                       onClick={() => {
                         setAttachmentMenuOpen(false)
-                        fileInputRef.current?.click()
+                        cameraInputRef.current?.click()
                       }}
                       style={{
                         display: "flex",
@@ -1823,8 +1834,8 @@ const CampusMate = ({
                         textAlign: "left",
                       }}
                     >
-                      <Paperclip size={16} />
-                      <span>Choose a file</span>
+                      <Camera size={16} aria-hidden="true" />
+                      <span>Camera</span>
                     </button>
 
                     <button
@@ -1849,7 +1860,7 @@ const CampusMate = ({
                       }}
                     >
                       <Image size={16} aria-hidden="true" />
-                      <span>Choose an image</span>
+                      <span>Photos</span>
                     </button>
 
                     <button
@@ -1857,7 +1868,7 @@ const CampusMate = ({
                       role="menuitem"
                       onClick={() => {
                         setAttachmentMenuOpen(false)
-                        imageInputRef.current?.click()
+                        fileInputRef.current?.click()
                       }}
                       style={{
                         display: "flex",
@@ -1873,8 +1884,8 @@ const CampusMate = ({
                         textAlign: "left",
                       }}
                     >
-                      <Camera size={16} aria-hidden="true" />
-                      <span>Take a photo</span>
+                      <Paperclip size={16} />
+                      <span>Files</span>
                     </button>
                   </div>
                 )}
