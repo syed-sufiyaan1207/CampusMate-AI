@@ -3,12 +3,14 @@ import { AnimatePresence, motion } from "motion/react"
 import {
   BookOpen,
   Bot,
+  Camera,
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
   Clipboard,
   Copy,
   GraduationCap,
+  Image,
   ListChecks,
   Menu,
   Moon,
@@ -211,7 +213,7 @@ function formatMarkdown(text: string) {
           if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
             return (
               <span className="markdown-list-item" key={lineIndex}>
-                <span className="markdown-bullet">•</span>
+                <span className="markdown-bullet">â€¢</span>
                 {formatInlineMarkdown(trimmed.slice(2))}
                 {lineIndex < lines.length - 1 && <br />}
               </span>
@@ -325,6 +327,7 @@ const CampusMate = ({
     type: string
     size: number
   } | null>(null)
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -342,6 +345,8 @@ const CampusMate = ({
   const [now, setNow] = useState(() => Date.now())
   const bottomRef = useRef<HTMLDivElement>(null)
   const composerInputRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
   const activeConversationIdRef = useRef<string | null>(
     activeConversationId
   )
@@ -396,6 +401,76 @@ const CampusMate = ({
     setIsSubmitting(false)
   }, [isSubmitting, pending, messages])
 
+  const handleComposerPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = Array.from(event.clipboardData.items)
+    const fileItem = items.find((item) => item.kind === "file")
+
+    if (!fileItem) return
+
+    const file = fileItem.getAsFile()
+    if (!file) return
+
+    event.preventDefault()
+
+    const maxSize = 5 * 1024 * 1024
+    if (file.size > maxSize) {
+      window.alert("Please choose a file smaller than 5 MB.")
+      return
+    }
+
+    const lowerName = file.name.toLowerCase()
+    const isPdf = file.type === "application/pdf" || lowerName.endsWith(".pdf")
+    const isTxt = file.type === "text/plain" || lowerName.endsWith(".txt")
+    const isJpeg = file.type === "image/jpeg" || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")
+    const isPng = file.type === "image/png" || lowerName.endsWith(".png")
+    const isWebp = file.type === "image/webp" || lowerName.endsWith(".webp")
+    const isImage = isJpeg || isPng || isWebp
+
+    if (!isPdf && !isTxt && !isImage) {
+      window.alert("Please paste a PDF, TXT, JPG, PNG, or WEBP file.")
+      return
+    }
+
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      const result = reader.result
+      if (typeof result !== "string") return
+
+      const filePayload = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name: file.name || "Pasted file",
+        data: result,
+        type:
+          file.type ||
+          (isPdf
+            ? "application/pdf"
+            : isTxt
+              ? "text/plain"
+              : isJpeg
+                ? "image/jpeg"
+                : isPng
+                  ? "image/png"
+                  : "image/webp"),
+      }
+
+      setAttachedFile({
+        name: filePayload.name,
+        data: filePayload.data,
+        type: filePayload.type,
+        size: file.size,
+      })
+
+      setStateValue("uploaded_file", filePayload)
+      setTriggerValue("file_uploaded", filePayload)
+      setAttachmentMenuOpen(false)
+
+      setTimeout(() => composerInputRef.current?.focus(), 0)
+    }
+
+    reader.readAsDataURL(file)
+  }
+
   const sendPrompt = (prompt: string) => {
     const text = prompt.trim()
 
@@ -415,6 +490,9 @@ const CampusMate = ({
       file_type: attachedFile?.type ?? null,
       file_size: attachedFile?.size ?? null,
     })
+
+    setAttachedFile(null)
+    setStateValue("uploaded_file", null)
   }
 
   const quiz = useQuizSession(sendPrompt)
@@ -578,14 +656,28 @@ const CampusMate = ({
       return
     }
 
+    const lowerName = file.name.toLowerCase()
+
     const isPdf = file.type === "application/pdf" ||
-      file.name.toLowerCase().endsWith(".pdf")
+      lowerName.endsWith(".pdf")
 
     const isTxt = file.type === "text/plain" ||
-      file.name.toLowerCase().endsWith(".txt")
+      lowerName.endsWith(".txt")
 
-    if (!isPdf && !isTxt) {
-      window.alert("Please choose a PDF or TXT file.")
+    const isJpeg = file.type === "image/jpeg" ||
+      lowerName.endsWith(".jpg") ||
+      lowerName.endsWith(".jpeg")
+
+    const isPng = file.type === "image/png" ||
+      lowerName.endsWith(".png")
+
+    const isWebp = file.type === "image/webp" ||
+      lowerName.endsWith(".webp")
+
+    const isImage = isJpeg || isPng || isWebp
+
+    if (!isPdf && !isTxt && !isImage) {
+      window.alert("Please choose a PDF, TXT, JPG, PNG, or WEBP file.")
       event.target.value = ""
       return
     }
@@ -601,7 +693,16 @@ const CampusMate = ({
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         name: file.name,
         data: result,
-        type: isPdf ? "application/pdf" : "text/plain",
+        type: file.type ||
+          (isPdf
+            ? "application/pdf"
+            : isTxt
+              ? "text/plain"
+              : isJpeg
+                ? "image/jpeg"
+                : isPng
+                  ? "image/png"
+                  : "image/webp"),
       }
 
       // `size` travels with the request so the server can persist attachment
@@ -1271,7 +1372,7 @@ const CampusMate = ({
                   <div>
                     <h3>Syed Sufiyaan</h3>
                     <p>
-                      Computer Science Student · AI/ML Enthusiast
+                      Computer Science Student Â· AI/ML Enthusiast
                     </p>
                   </div>
                 </div>
@@ -1363,7 +1464,7 @@ const CampusMate = ({
                     rel="noreferrer"
                     className="profile-link"
                   >
-                    GitHub ↗
+                    GitHub â†—
                   </a>
 
                   <a
@@ -1372,7 +1473,7 @@ const CampusMate = ({
                     rel="noreferrer"
                     className="profile-link"
                   >
-                    LinkedIn ↗
+                    LinkedIn â†—
                   </a>
                 </div>
               </div>
@@ -1449,7 +1550,7 @@ const CampusMate = ({
 
               <div className="eyebrow">
                 <Sparkles size={13} />
-                COLLEGE × AI
+                COLLEGE Ã— AI
               </div>
 
               <h1>
@@ -1618,9 +1719,20 @@ const CampusMate = ({
               id="campusmate-file-input"
               className="campusmate-file-input"
               type="file"
-              accept=".pdf,.txt,application/pdf,text/plain"
+              accept=".pdf,.txt,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp"
               onChange={handleFileSelect}
-              aria-label="Choose PDF or TXT file"
+              aria-label="Choose a file"
+            />
+
+            <input
+              ref={imageInputRef}
+              id="campusmate-image-input"
+              className="campusmate-file-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileSelect}
+              aria-label="Take or choose a photo"
             />
 
             {attachedFile && (
@@ -1651,23 +1763,127 @@ const CampusMate = ({
                   }}
                   aria-label="Remove attached file"
                 >
-                  ×
+                  Ã—
                 </button>
               </div>
             )}
 
             <div className="composer-top">
-              <div
-                className="attach-button"
-                aria-label="Attach PDF or TXT"
-                title="Attach PDF or TXT"
-              >
-                <Paperclip size={18} />
+              <div style={{ position: "relative" }}>
+                <button
+                  type="button"
+                  className="attach-button"
+                  aria-label="Attach a file or image"
+                  title="Attach a file or image"
+                  aria-expanded={attachmentMenuOpen}
+                  onClick={() => {
+                    if (isProcessing) return
+                    setAttachmentMenuOpen((open) => !open)
+                  }}
+                  disabled={isProcessing}
+                >
+                  <Paperclip size={18} />
+                </button>
+
+                {attachmentMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Attachment options"
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      bottom: "calc(100% + 10px)",
+                      zIndex: 20,
+                      minWidth: "190px",
+                      padding: "6px",
+                      borderRadius: "12px",
+                      background: "var(--cm-surface, rgba(20, 20, 24, 0.98))",
+                      border: "1px solid var(--cm-border, rgba(255, 255, 255, 0.12))",
+                      boxShadow: "0 12px 30px rgba(0, 0, 0, 0.28)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAttachmentMenuOpen(false)
+                        fileInputRef.current?.click()
+                      }}
+                      style={{
+                        display: "flex",
+                        width: "100%",
+                        alignItems: "center",
+                        gap: "10px",
+                        border: "none",
+                        background: "transparent",
+                        color: "inherit",
+                        padding: "9px 10px",
+                        borderRadius: "8px",
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
+                      <Paperclip size={16} />
+                      <span>Choose a file</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAttachmentMenuOpen(false)
+                        imageInputRef.current?.click()
+                      }}
+                      style={{
+                        display: "flex",
+                        width: "100%",
+                        alignItems: "center",
+                        gap: "10px",
+                        border: "none",
+                        background: "transparent",
+                        color: "inherit",
+                        padding: "9px 10px",
+                        borderRadius: "8px",
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
+                      <Image size={16} aria-hidden="true" />
+                      <span>Choose an image</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAttachmentMenuOpen(false)
+                        imageInputRef.current?.click()
+                      }}
+                      style={{
+                        display: "flex",
+                        width: "100%",
+                        alignItems: "center",
+                        gap: "10px",
+                        border: "none",
+                        background: "transparent",
+                        color: "inherit",
+                        padding: "9px 10px",
+                        borderRadius: "8px",
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
+                      <Camera size={16} aria-hidden="true" />
+                      <span>Take a photo</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               <textarea
                 ref={composerInputRef}
                 value={input}
+                onPaste={handleComposerPaste}
                 onChange={(e) =>
                   setInput(e.target.value)
                 }
@@ -1711,7 +1927,7 @@ const CampusMate = ({
               </div>
 
               <div className="composer-hint">
-                {visibleMessages.length} messages · Gemini powered
+                {visibleMessages.length} messages Â· Gemini powered
               </div>
             </div>
           </form>
@@ -1727,6 +1943,3 @@ const CampusMate = ({
 }
 
 export default CampusMate
-
-
-

@@ -1,3 +1,4 @@
+import random
 import time
 
 import streamlit as st
@@ -6,13 +7,17 @@ from google.genai import types
 
 from knowledge_base import KNOWLEDGE_BASE
 
-MODEL_NAME = "gemini-3.1-flash-lite"
+MODEL_NAMES = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+]
 REQUEST_TIMEOUT_MS = 30000
 
 try:
     API_KEY = st.secrets["GEMINI_API_KEY"]
 except Exception:
-    st.error("❌ GEMINI_API_KEY is missing from Streamlit Secrets.")
+    st.error("âŒ GEMINI_API_KEY is missing from Streamlit Secrets.")
     st.stop()
 
 try:
@@ -21,7 +26,7 @@ try:
         http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS),
     )
 except Exception as e:
-    st.error("❌ Could not initialize Gemini.")
+    st.error("âŒ Could not initialize Gemini.")
     st.code(str(e))
     st.stop()
 
@@ -64,7 +69,6 @@ def _build_conversation(messages):
 
 def stream_gemini_response(messages, file_context=None, uploaded_file=None):
     conversation = _build_conversation(messages)
-    last_error = None
     system_instruction = KNOWLEDGE_BASE
 
     if file_context:
@@ -79,84 +83,112 @@ def stream_gemini_response(messages, file_context=None, uploaded_file=None):
             f"{file_context}"
         )
 
-    for attempt in range(3):
-        yielded_text = False
+    last_error = None
 
-        try:
-            model_contents = list(conversation)
+    for model_name in MODEL_NAMES:
+        for attempt in range(2):
+            yielded_text = False
 
-            if uploaded_file and uploaded_file.get("data"):
-                import base64
+            try:
+                model_contents = list(conversation)
 
-                raw_data = uploaded_file["data"]
+                if uploaded_file and uploaded_file.get("data"):
+                    import base64
 
-                if "," in raw_data:
-                    _, raw_data = raw_data.split(",", 1)
+                    raw_data = uploaded_file["data"]
 
-                file_bytes = base64.b64decode(raw_data)
+                    if "," in raw_data:
+                        _, raw_data = raw_data.split(",", 1)
 
-                user_text = uploaded_file.get("text", "").strip()
+                    file_bytes = base64.b64decode(raw_data)
 
-                if not user_text:
-                    user_text = (
-                        "Analyze the uploaded document and explain its "
-                        "main contents clearly."
-                    )
+                    user_text = uploaded_file.get("text", "").strip()
 
-                model_contents.append(
-                    types.Content(
-                        role="user",
-                        parts=[
-                            types.Part.from_bytes(
-                                data=file_bytes,
-                                mime_type=uploaded_file.get(
-                                    "type",
-                                    "application/pdf",
+                    if not user_text:
+                        user_text = (
+                            "Analyze the uploaded document or image and "
+                            "explain its main contents clearly."
+                        )
+
+                    model_contents.append(
+                        types.Content(
+                            role="user",
+                            parts=[
+                                types.Part.from_bytes(
+                                    data=file_bytes,
+                                    mime_type=uploaded_file.get(
+                                        "type",
+                                        "application/pdf",
+                                    ),
                                 ),
-                            ),
-                            types.Part(text=user_text),
-                        ],
+                                types.Part(text=user_text),
+                            ],
+                        )
                     )
+
+                response_stream = client.models.generate_content_stream(
+                    model=model_name,
+                    contents=model_contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        max_output_tokens=1200,
+                    ),
                 )
 
-            response_stream = client.models.generate_content_stream(
-                model=MODEL_NAME,
-                contents=model_contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    max_output_tokens=1200,
-                ),
-            )
+                for chunk in response_stream:
+                    chunk_text = getattr(chunk, "text", None)
 
-            for chunk in response_stream:
-                chunk_text = getattr(chunk, "text", None)
+                    if chunk_text:
+                        yielded_text = True
+                        yield chunk_text
 
-                if chunk_text:
-                    yielded_text = True
-                    yield chunk_text
-
-            if not yielded_text:
-                yield (
-                    "I couldn't generate a response for that. "
-                    "Try asking the question another way."
-                )
-
-            return
-
-        except Exception as e:
-            last_error = e
-
-            if yielded_text:
-                yield "\n\n[Connection interrupted. Please try again.]"
                 return
 
-            if attempt < 2:
-                time.sleep(1.0)
-                continue
+            except Exception as e:
+                last_error = e
+                error_code = getattr(e, "code", None)
+                error_text = str(e).lower()
 
-            yield f"Sorry, I couldn't process that request: {e}"
-            return
+                transient_error = (
+                    error_code in {408, 429, 500, 502, 503, 504}
+                    or any(
+                        code in error_text
+                        for code in ("408", "429", "500", "502", "503", "504")
+                    )
+                )
 
+                if yielded_text:
+                    yield (
+                        "\n\n[Connection interrupted. "
+                        "Please try again.]"
+                    )
+                    return
+
+                if not transient_error:
+                    yield (
+                        "Sorry, I couldn't process that request right now. "
+                        "Please try again."
+                    )
+                    return
+
+                delay = 1.0 if attempt == 0 else 2.0
+                jitter = random.uniform(0.0, 0.5)
+                time.sleep(delay + jitter)
+
+        # If this model was temporarily unavailable, try the next model.
+
+    error_code = getattr(last_error, "code", None)
+
+    if error_code in {408, 429, 500, 502, 503, 504}:
+        yield (
+            "CampusMate couldn't reach the AI service after trying "
+            "multiple available models. Please try again in a moment."
+        )
+    else:
+        yield (
+            "Sorry, I couldn't process that request right now. "
+            "Please try again."
+        )
 
 def get_gemini_response(user_question):
     """Compatibility wrapper for non-streaming callers."""
