@@ -75,8 +75,8 @@ button { border: 0; }
 .section-label { padding:5px 9px 7px; color:var(--muted); font-size:12px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
 .side-link, .history-item { width:100%; display:flex; align-items:center; gap:9px; padding:8px 9px; border-radius:9px; background:transparent; color:var(--muted); cursor:pointer; text-align:left; font-size:14px; }
 .side-link:hover, .history-item:hover { background:var(--panel-2); color:var(--text); }
-.history-section { min-height:0; overflow:hidden; }
-.history-list { display:flex; flex-direction:column; gap:2px; max-height:220px; overflow:auto; }
+.history-section { flex:1 1 auto; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
+.history-list { display:flex; flex-direction:column; gap:2px; flex:1 1 auto; min-height:0; max-height:none; overflow-y:auto; overflow-x:hidden; }
 .history-item span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .empty-history { color:var(--muted); font-size:13px; line-height:1.5; padding:5px 9px; }
 
