@@ -16003,12 +16003,12 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 		return e.forEach((n, r) => {
 			(e[r]?.kind === "quiz_internal" || Ef(e, E.requests, r)) && t.push(r);
 		}), t;
-	}, [e, E.requests]), { visibleConversations: Se, openConversation: Ce, startNewConversation: D, deleteConversation: O } = If({
+	}, [e, E.requests]), Se = _e || be, { visibleConversations: Ce, openConversation: D, startNewConversation: O, deleteConversation: we } = If({
 		conversations: i,
 		activeConversationId: a,
 		search: _,
 		now: fe,
-		locked: switchLocked,
+		locked: Se,
 		quizActive: be,
 		setTriggerValue: c
 	});
@@ -16019,11 +16019,11 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 		let e = window.setInterval(() => pe(Date.now()), 3e4);
 		return () => window.clearInterval(e);
 	}, [_e]);
-	let we = (0, y.useRef)(null);
+	let Te = (0, y.useRef)(null);
 	(0, y.useEffect)(() => {
 		if (_e) return;
 		let t = e[e.length - 1];
-		t && t.role === "assistant" && t.content.trim() && we.current !== t.content && (we.current = t.content, c("persist_signal", {
+		t && t.role === "assistant" && t.content.trim() && Te.current !== t.content && (Te.current = t.content, c("persist_signal", {
 			id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
 			quizInternalIndices: xe
 		}));
@@ -16033,17 +16033,17 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 		xe,
 		c
 	]);
-	let Te = (0, y.useRef)("");
+	let Ee = (0, y.useRef)("");
 	(0, y.useEffect)(() => {
 		let e = E.requests.map((e) => e.baseline).join(",");
-		e && e !== Te.current && (Te.current = e, c("quiz_context", {
+		e && e !== Ee.current && (Ee.current = e, c("quiz_context", {
 			id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
 			baselines: E.requests.map((e) => e.baseline)
 		}));
 	}, [E.requests, c]), (0, y.useEffect)(() => {
 		te && p && !p.startsWith(`${te}: `) && m(`${te}: ${p}`);
 	}, [te]);
-	let Ee = (e) => {
+	let De = (e) => {
 		let t = e.target.files?.[0];
 		if (!t) return;
 		if (t.size > 5242880) {
@@ -16074,34 +16074,34 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 		}, i.readAsDataURL(t), e.target.value = "", window.setTimeout(() => {
 			he.current?.focus();
 		}, 0);
-	}, De = (e) => {
+	}, Oe = (e) => {
 		e.preventDefault(), ye(p);
-	}, Oe = () => {
+	}, k = () => {
 		m(""), v(""), C(null), g(null), E.clearRequests();
 		let e = ge.current;
 		if (e) {
-			O(e);
+			we(e);
 			return;
 		}
 		c("clear_requested", `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-	}, k = async (e, t) => {
+	}, ke = async (e, t) => {
 		try {
 			await navigator.clipboard.writeText(e), se(t), window.setTimeout(() => se(null), 1400);
 		} catch {
 			se(null);
 		}
-	}, ke = (t) => {
+	}, Ae = (t) => {
 		let n = [...e.slice(0, t)].reverse().find((e) => e.role === "user");
 		n && ye(n.content);
-	}, Ae = (0, y.useMemo)(() => Df(e.filter((e) => e.kind !== "quiz_internal"), E.requests), [e, E.requests]);
+	}, je = (0, y.useMemo)(() => Df(e.filter((e) => e.kind !== "quiz_internal"), E.requests), [e, E.requests]);
 	(0, y.useEffect)(() => {
 		E.sync(e);
 	}, [e, E.sync]);
-	let je = () => {
+	let Me = () => {
 		T(!1), ae(null), E.reset();
-	}, Me = () => {
-		E.topic && re(E.topic), E.goBack();
 	}, Ne = () => {
+		E.topic && re(E.topic), E.goBack();
+	}, Pe = () => {
 		let t = ne.trim();
 		if (!t || !ie || _e) return;
 		let n = ie, r = {
@@ -16115,12 +16115,12 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 			return;
 		}
 		T(!1), re(""), ae(null), ye(r[n]);
-	}, Pe = () => {
+	}, A = () => {
 		let e = E.topic || ne.trim();
 		E.reset(), T(!1), ae(null), ye(Rf(e));
-	}, A = (e) => {
+	}, Fe = (e) => {
 		C(e), m(`${e}: `);
-	}, Fe = () => {
+	}, Ie = () => {
 		let e = d === "dark" ? "light" : "dark";
 		f(e), s("theme", e);
 	};
@@ -16151,8 +16151,8 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 					}),
 					/* @__PURE__ */ (0, H.jsxs)("button", {
 						className: Zd("new-chat", !l && "icon-only"),
-						onClick: D,
-						disabled: switchLocked,
+						onClick: O,
+						disabled: Se,
 						children: [/* @__PURE__ */ (0, H.jsx)(Ed, { size: 17 }), l && /* @__PURE__ */ (0, H.jsx)("span", { children: "New chat" })]
 					}),
 					l && /* @__PURE__ */ (0, H.jsxs)(H.Fragment, { children: [
@@ -16188,7 +16188,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 									[od, "Projects"]
 								].map(([e, t]) => /* @__PURE__ */ (0, H.jsxs)("button", {
 									className: Zd("side-link", te === t && "active"),
-									onClick: () => A(t),
+									onClick: () => Fe(t),
 									children: [/* @__PURE__ */ (0, H.jsx)(e, { size: 16 }), /* @__PURE__ */ (0, H.jsx)("span", { children: t })]
 								}, t))
 							]
@@ -16199,12 +16199,12 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 								className: "section-label",
 								children: "Conversations"
 							}), /* @__PURE__ */ (0, H.jsx)(Ff, {
-								conversations: Se,
+								conversations: Ce,
 								activeConversationId: a,
 								search: _,
 								now: fe,
-								locked: switchLocked,
-								onOpen: Ce
+								locked: Se,
+								onOpen: D
 							})]
 						}),
 						/* @__PURE__ */ (0, H.jsxs)("div", {
@@ -16232,7 +16232,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 										}), /* @__PURE__ */ (0, H.jsx)("button", {
 											className: "clear-confirm-accept",
 											onClick: () => {
-												de(!1), Oe();
+												de(!1), k();
 											},
 											children: "Delete"
 										})]
@@ -16240,7 +16240,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 								}) : /* @__PURE__ */ (0, H.jsxs)("button", {
 									className: "side-link",
 									onClick: () => de(!0),
-									disabled: switchLocked,
+									disabled: Se,
 									children: [/* @__PURE__ */ (0, H.jsx)(Hd, { size: 16 }), /* @__PURE__ */ (0, H.jsx)("span", { children: "Clear chat" })]
 								}),
 								/* @__PURE__ */ (0, H.jsxs)("button", {
@@ -16258,7 +16258,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 				initial: { opacity: 0 },
 				animate: { opacity: 1 },
 				exit: { opacity: 0 },
-				onClick: je,
+				onClick: Me,
 				children: /* @__PURE__ */ (0, H.jsxs)(Au.div, {
 					className: "settings-panel study-mode-panel",
 					initial: {
@@ -16285,7 +16285,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 							children: [/* @__PURE__ */ (0, H.jsx)(ud, { size: 20 }), /* @__PURE__ */ (0, H.jsx)("h2", { children: "Study Mode" })]
 						}), /* @__PURE__ */ (0, H.jsx)("p", { children: "Choose a topic and how you want to study it." })] }), /* @__PURE__ */ (0, H.jsx)("button", {
 							className: "icon-button",
-							onClick: je,
+							onClick: Me,
 							"aria-label": "Close Study Mode",
 							children: /* @__PURE__ */ (0, H.jsx)(Jd, { size: 18 })
 						})]
@@ -16350,7 +16350,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 								type: "button",
 								className: "study-start-button",
 								disabled: !ne.trim() || !ie || _e,
-								onClick: Ne,
+								onClick: Pe,
 								children: [/* @__PURE__ */ (0, H.jsx)(ud, { size: 17 }), "Start Study Session"]
 							})
 						] })
@@ -16360,9 +16360,9 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 			/* @__PURE__ */ (0, H.jsx)(Rc, { children: w && E.phase !== "idle" && /* @__PURE__ */ (0, H.jsx)(yf, {
 				quiz: E,
 				onRetry: () => E.retry(e.length),
-				onFallback: Pe,
-				onBack: Me,
-				onExit: je
+				onFallback: A,
+				onBack: Ne,
+				onExit: Me
 			}) }),
 			/* @__PURE__ */ (0, H.jsx)(Rc, { children: b && /* @__PURE__ */ (0, H.jsx)(Au.div, {
 				className: "settings-overlay",
@@ -16409,7 +16409,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 								children: "Appearance"
 							}), /* @__PURE__ */ (0, H.jsxs)("button", {
 								className: "settings-option",
-								onClick: Fe,
+								onClick: Ie,
 								children: [/* @__PURE__ */ (0, H.jsxs)("div", {
 									className: "settings-option-info",
 									children: [/* @__PURE__ */ (0, H.jsx)("strong", { children: "Theme" }), /* @__PURE__ */ (0, H.jsx)("span", { children: d === "dark" ? "Dark mode" : "Light mode" })]
@@ -16638,7 +16638,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 							className: "topbar-actions",
 							children: [/* @__PURE__ */ (0, H.jsx)("button", {
 								className: "icon-button",
-								onClick: Fe,
+								onClick: Ie,
 								"aria-label": "Toggle theme",
 								children: d === "dark" ? /* @__PURE__ */ (0, H.jsx)(Rd, { size: 17 }) : /* @__PURE__ */ (0, H.jsx)(vd, { size: 17 })
 							}), /* @__PURE__ */ (0, H.jsxs)("button", {
@@ -16654,7 +16654,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 					/* @__PURE__ */ (0, H.jsx)("section", {
 						className: "chat-area",
 						"aria-live": "polite",
-						children: Ae.length === 0 ? /* @__PURE__ */ (0, H.jsxs)(Au.div, {
+						children: je.length === 0 ? /* @__PURE__ */ (0, H.jsxs)(Au.div, {
 							className: "welcome",
 							initial: {
 								opacity: 0,
@@ -16702,7 +16702,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 							children: [
 								/* @__PURE__ */ (0, H.jsx)(Rc, {
 									initial: !1,
-									children: Ae.map((e, n) => /* @__PURE__ */ (0, H.jsxs)(Au.div, {
+									children: je.map((e, n) => /* @__PURE__ */ (0, H.jsxs)(Au.div, {
 										className: Zd("message-row", e.role),
 										initial: {
 											opacity: 0,
@@ -16730,10 +16730,10 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 												e.role === "assistant" && /* @__PURE__ */ (0, H.jsxs)("div", {
 													className: "message-actions",
 													children: [/* @__PURE__ */ (0, H.jsxs)("button", {
-														onClick: () => k(e.content, n),
+														onClick: () => ke(e.content, n),
 														children: [/* @__PURE__ */ (0, H.jsx)(cd, { size: 13 }), oe === n ? "Copied" : "Copy"]
 													}), /* @__PURE__ */ (0, H.jsxs)("button", {
-														onClick: () => ke(n),
+														onClick: () => Ae(n),
 														disabled: _e,
 														children: [/* @__PURE__ */ (0, H.jsx)(Xd, { size: 13 }), "Regenerate"]
 													})]
@@ -16776,14 +16776,14 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 						className: "composer-zone",
 						children: [/* @__PURE__ */ (0, H.jsxs)("form", {
 							className: "composer",
-							onSubmit: De,
+							onSubmit: Oe,
 							children: [
 								/* @__PURE__ */ (0, H.jsx)("input", {
 									id: "campusmate-file-input",
 									className: "campusmate-file-input",
 									type: "file",
 									accept: ".pdf,.txt,application/pdf,text/plain",
-									onChange: Ee,
+									onChange: De,
 									"aria-label": "Choose PDF or TXT file"
 								}),
 								h && /* @__PURE__ */ (0, H.jsxs)("div", {
@@ -16853,7 +16853,7 @@ var Uf = ({ messages: e, profileName: t, college: n, modelName: r, conversations
 										children: [/* @__PURE__ */ (0, H.jsx)(bd, { size: 13 }), "Shift + Enter for a new line"]
 									}), /* @__PURE__ */ (0, H.jsxs)("div", {
 										className: "composer-hint",
-										children: [Ae.length, " messages · Gemini powered"]
+										children: [je.length, " messages · Gemini powered"]
 									})]
 								})
 							]

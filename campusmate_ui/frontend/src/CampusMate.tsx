@@ -461,6 +461,8 @@ const CampusMate = ({
    * the assistant's remaining chunks into a different conversation.
    */
 
+  const switchLocked = isProcessing || quizActive
+
   const {
     visibleConversations,
     openConversation,
@@ -1725,3 +1727,6 @@ const CampusMate = ({
 }
 
 export default CampusMate
+
+
+
