@@ -37,6 +37,8 @@ import {
   useState,
 } from "react"
 import { cn } from "./lib/utils"
+import katex from "katex"
+import "katex/dist/katex.min.css"
 import { QuizFullscreen } from "./quiz/QuizFullscreen"
 import { useQuizSession } from "./quiz/useQuizSession"
 import {
@@ -112,12 +114,64 @@ const examples = [
 const buildV1QuizPrompt = (topic: string) =>
   `Quiz me on ${topic}. Give me one MCQ at a time, wait for my answer, then tell me whether I am correct and continue.`
 
-function formatInlineMarkdown(text: string) {
+function renderMath(text: string) {
   const parts = text.split(
-    /(\*\*[\s\S]+?\*\*|\*[\s\S]+?\*|`[^`]+`)/g
+    /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\$)[^\n$]+?\$)/g
   )
 
   return parts.map((part, index) => {
+    const isDisplay =
+      (part.startsWith("$$") && part.endsWith("$$")) ||
+      (part.startsWith("\\[") && part.endsWith("\\]"))
+
+    const isMath =
+      isDisplay ||
+      (part.startsWith("$") && part.endsWith("$") && !part.startsWith("$$")) ||
+      (part.startsWith("\\(") && part.endsWith("\\)"))
+
+    if (!isMath) return <span key={index}>{part}</span>
+
+    const expression = isDisplay
+      ? part.slice(2, -2)
+      : part.startsWith("$")
+        ? part.slice(1, -1)
+        : part.slice(2, -2)
+
+    try {
+      const html = katex.renderToString(expression.trim(), {
+        displayMode: isDisplay,
+        throwOnError: false,
+        strict: "ignore",
+      })
+
+      return (
+        <span
+          key={index}
+          className={isDisplay ? "markdown-math-display" : "markdown-math"}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      )
+    } catch {
+      return <span key={index}>{part}</span>
+    }
+  })
+}
+
+function formatInlineMarkdown(text: string) {
+  const parts = text.split(
+    /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\$)[^\n$]+?\$|\*\*[\s\S]+?\*\*|\*[\s\S]+?\*|`[^`]+`)/g
+  )
+
+  return parts.map((part, index) => {
+    if (
+      (part.startsWith("$$") && part.endsWith("$$")) ||
+      (part.startsWith("\\[") && part.endsWith("\\]")) ||
+      (part.startsWith("\\(") && part.endsWith("\\)")) ||
+      (part.startsWith("$") && part.endsWith("$") && !part.startsWith("$$"))
+    ) {
+      return <span key={index}>{renderMath(part)}</span>
+    }
+
     if (
       part.startsWith("**") &&
       part.endsWith("**") &&
@@ -125,7 +179,7 @@ function formatInlineMarkdown(text: string) {
     ) {
       return (
         <strong key={index}>
-          {part.slice(2, -2)}
+          {renderMath(part.slice(2, -2))}
         </strong>
       )
     }
@@ -138,7 +192,7 @@ function formatInlineMarkdown(text: string) {
     ) {
       return (
         <em key={index}>
-          {part.slice(1, -1)}
+          {renderMath(part.slice(1, -1))}
         </em>
       )
     }
@@ -155,7 +209,7 @@ function formatInlineMarkdown(text: string) {
       )
     }
 
-    return <span key={index}>{part}</span>
+    return <span key={index}>{renderMath(part)}</span>
   })
 }
 
@@ -213,7 +267,7 @@ function formatMarkdown(text: string) {
           if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
             return (
               <span className="markdown-list-item" key={lineIndex}>
-                <span className="markdown-bullet">â€¢</span>
+                <span className="markdown-bullet">•</span>
                 {formatInlineMarkdown(trimmed.slice(2))}
                 {lineIndex < lines.length - 1 && <br />}
               </span>
@@ -1373,7 +1427,7 @@ const CampusMate = ({
                   <div>
                     <h3>Syed Sufiyaan</h3>
                     <p>
-                      Computer Science Student Â· AI/ML Enthusiast
+                      Computer Science Student · AI/ML Enthusiast
                     </p>
                   </div>
                 </div>
@@ -1465,7 +1519,7 @@ const CampusMate = ({
                     rel="noreferrer"
                     className="profile-link"
                   >
-                    GitHub â†—
+                    GitHub ↗
                   </a>
 
                   <a
@@ -1474,7 +1528,7 @@ const CampusMate = ({
                     rel="noreferrer"
                     className="profile-link"
                   >
-                    LinkedIn â†—
+                    LinkedIn ↗
                   </a>
                 </div>
               </div>
@@ -1551,7 +1605,7 @@ const CampusMate = ({
 
               <div className="eyebrow">
                 <Sparkles size={13} />
-                COLLEGE Ã— AI
+                COLLEGE × AI
               </div>
 
               <h1>
@@ -1718,6 +1772,7 @@ const CampusMate = ({
           >
             <input
               id="campusmate-file-input"
+              ref={fileInputRef}
               className="campusmate-file-input"
               type="file"
               accept=".pdf,.txt,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp"
@@ -1774,7 +1829,7 @@ const CampusMate = ({
                   }}
                   aria-label="Remove attached file"
                 >
-                  Ã—
+                  ×
                 </button>
               </div>
             )}
@@ -1938,7 +1993,7 @@ const CampusMate = ({
               </div>
 
               <div className="composer-hint">
-                {visibleMessages.length} messages Â· Gemini powered
+                {visibleMessages.length} messages · Gemini powered
               </div>
             </div>
           </form>
@@ -1954,3 +2009,4 @@ const CampusMate = ({
 }
 
 export default CampusMate
+
