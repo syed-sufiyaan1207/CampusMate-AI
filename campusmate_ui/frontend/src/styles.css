@@ -191,7 +191,7 @@ button { border: 0; }
 .message-actions button:hover { color:var(--text); background:var(--panel-2); }
 
 .composer-zone { width:min(900px, calc(100% - 48px)); margin:0 auto; padding:0 0 15px; }
-.composer { border:1px solid var(--line); border-radius:16px; background:rgba(18,21,29,.88); box-shadow:0 18px 60px rgba(0,0,0,.18); backdrop-filter:blur(18px); overflow:hidden; }
+.composer { border:1px solid var(--line); border-radius:16px; background:rgba(18,21,29,.88); box-shadow:0 18px 60px rgba(0,0,0,.18); backdrop-filter:blur(18px); overflow:visible; }
 .light .composer { background:rgba(255,255,255,.92); }
 .composer-top { display:flex; align-items:flex-end; gap:8px; padding:12px 12px 6px; }
 .composer textarea { flex:1; min-height:36px; max-height:130px; resize:none; border:0; outline:0; background:transparent; color:var(--text); font-size:16px; line-height:1.5; padding:7px 5px; }
@@ -602,7 +602,13 @@ button { border: 0; }
 }
 
 .campusmate-file-input {
-  display: none;
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .attach-button {
@@ -1486,3 +1492,4 @@ button { border: 0; }
     transition: none;
   }
 }
+

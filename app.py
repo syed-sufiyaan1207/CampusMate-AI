@@ -148,6 +148,8 @@ import uuid
 
 import conversation_store
 from backend import MODEL_NAMES, client, stream_gemini_response
+from memory_store import add_memory
+from memory_commands import detect_memory_command, execute_memory_command
 
 try:
     from pypdf import PdfReader
@@ -194,6 +196,37 @@ st.markdown(
 @st.cache_resource
 def get_executor():
     return ThreadPoolExecutor(max_workers=2)
+
+
+def handle_memory_command(user_message: str, owner_id: str) -> str | None:
+    """Handle explicit remember/forget commands without breaking normal chat."""
+
+    command = detect_memory_command(user_message)
+
+    if not command:
+        return None
+
+    action, content = command
+
+    try:
+        if action == "remember":
+            add_memory(
+                owner_id=owner_id,
+                category="important",
+                content=content,
+                source="user",
+            )
+            return f'I’ll remember this: "{content}"'
+
+        result = execute_memory_command(
+            owner_id=owner_id,
+            command=command,
+        )
+
+        return result or "Done."
+
+    except Exception:
+        return "I couldn't update your memory right now, but your normal chat still works."
 
 
 def run_gemini_stream(
@@ -785,6 +818,14 @@ def campusmate_chat():
             if not question and submitted_file:
                 question = "Analyze the uploaded file and explain its contents clearly."
 
+            memory_command_response = None
+
+            if question and not submitted_file:
+                memory_command_response = handle_memory_command(
+                    question,
+                    _owner(),
+                )
+
             st.session_state.last_processed_request_id = request_id
             st.session_state.stream_request_id = request_id
             st.session_state.stream_buffer = ""
@@ -797,6 +838,18 @@ def campusmate_chat():
             st.session_state.messages.append(
                 _new_message("user", question, attachments)
             )
+
+            if memory_command_response is not None:
+                st.session_state.messages.append(
+                    _new_message("assistant", memory_command_response)
+                )
+                _persist_active_conversation()
+                st.session_state.pending = False
+                st.session_state.stream_request_id = None
+                st.session_state.stream_buffer = ""
+                st.session_state.stream_queue = None
+                st.session_state.stream_thread = None
+                st.rerun()
 
             # V4 memory extraction runs in the background.
             # Uploaded-file contents are not saved as memories.
