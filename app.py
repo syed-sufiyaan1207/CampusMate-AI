@@ -809,6 +809,33 @@ def campusmate_chat():
 
             messages_snapshot = _snapshot_for_gemini()
 
+            # V4 memory retrieval: provide relevant long-term memories
+            # to Gemini without exposing them in the visible chat.
+            if question and not submitted_file:
+                try:
+                    from memory_retriever import build_memory_context
+
+                    memory_context = build_memory_context(
+                        owner_id=_owner(),
+                        user_message=question,
+                    )
+
+                    if memory_context:
+                        messages_snapshot.insert(
+                            0,
+                            {
+                                "role": "user",
+                                "content": (
+                                    "[SYSTEM MEMORY CONTEXT]\n"
+                                    + memory_context
+                                    + "\n[END SYSTEM MEMORY CONTEXT]"
+                                ),
+                            },
+                        )
+                except Exception:
+                    # Memory retrieval must never break normal chat.
+                    pass
+
             output_queue = Queue()
             st.session_state.stream_queue = output_queue
 
