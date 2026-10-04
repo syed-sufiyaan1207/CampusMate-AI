@@ -147,7 +147,7 @@ import time
 import uuid
 
 import conversation_store
-from backend import stream_gemini_response
+from backend import MODEL_NAMES, client, stream_gemini_response
 
 try:
     from pypdf import PdfReader
@@ -213,6 +213,26 @@ def run_gemini_stream(
         output_queue.put(("error", str(e)))
     finally:
         output_queue.put(("done", None))
+
+
+def run_memory_extraction(user_message: str, owner_id: str) -> None:
+    """Extract and store useful long-term memories without blocking chat."""
+
+    if not user_message.strip():
+        return
+
+    try:
+        from memory_pipeline import extract_and_store_memories
+
+        extract_and_store_memories(
+            client=client,
+            model_name=MODEL_NAMES[0],
+            user_message=user_message,
+            owner_id=owner_id,
+        )
+    except Exception:
+        # Memory must never break normal CampusMate chat.
+        pass
 
 
 if "messages" not in st.session_state:
@@ -777,6 +797,15 @@ def campusmate_chat():
             st.session_state.messages.append(
                 _new_message("user", question, attachments)
             )
+
+            # V4 memory extraction runs in the background.
+            # Uploaded-file contents are not saved as memories.
+            if question and not submitted_file:
+                get_executor().submit(
+                    run_memory_extraction,
+                    question,
+                    _owner(),
+                )
 
             messages_snapshot = _snapshot_for_gemini()
 
