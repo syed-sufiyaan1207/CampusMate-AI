@@ -360,6 +360,120 @@ def stream_gemini_response(messages, file_context=None, uploaded_file=None, requ
             "Sorry, I couldn't process that request right now. "
             "Please try again."
         )
+def _local_voice_cleanup(text):
+    """Fast deterministic cleanup for voice transcripts (fail-safe)."""
+    import re
+    if not text:
+        return text
+    raw = str(text).strip()
+    # Don't touch code-like/multiline content.
+    if "\n" in raw or "```" in raw:
+        return raw
+    s = " ".join(raw.split())
+    if not s:
+        return s
+
+    # Safe common spoken patterns (small, deterministic).
+    m = re.match(r"^explain\s+me\s+(.+)$", s, flags=re.IGNORECASE)
+    if m:
+        rest = m.group(1).strip().rstrip(".?!")
+        s = f"Explain {rest} to me."
+        return s
+    m = re.match(r"^tell\s+about\s+(.+)$", s, flags=re.IGNORECASE)
+    if m:
+        rest = m.group(1).strip().rstrip(".?!")
+        s = f"Tell me about {rest}."
+        return s
+
+    # Capitalize first alphabetic character.
+    m = re.search(r"[A-Za-z]", s)
+    if m:
+        i = m.start()
+        s = s[:i] + s[i].upper() + s[i+1:]
+    # Ensure terminal punctuation.
+    if s and s[-1] not in ".?!":
+        q_words = ("who","what","when","where","why","how","which","is","are","am","do","does","did","can","could","will","would","should","may","might","have","has","had")
+        lower = s.lower()
+        if lower.startswith(q_words):
+            s += "?"
+        else:
+            s += "."
+    return s
+
+
+def correct_voice_transcript(text, timeout_s=1.5):
+    """Lightweight grammar correction for voice transcripts.
+
+    Returns corrected text, or the original/locally-cleaned text on any failure.
+    Never raises. Never blocks longer than timeout_s.
+    """
+    import re
+    original = "" if text is None else str(text)
+    cleaned = _local_voice_cleanup(original)
+    if not cleaned:
+        return original
+    # Skip correction for very short/empty or code-like inputs.
+    if len(cleaned) < 4 or "```" in original or "\n" in original:
+        return cleaned
+    if client is None:
+        return cleaned
+
+    prompt = (
+        "Rewrite the following voice-transcribed message as clear, grammatically correct text. "
+        "Preserve the user's original meaning and intent exactly. "
+        "Do not add information, examples, or explanations. "
+        "Do not remove technical terms, acronyms, programming identifiers, code, filenames, or product names. "
+        "Keep it concise and natural. Return only the corrected message text.\n\n"
+        f"Message: {cleaned}"
+    )
+
+    result = {"text": None}
+
+    def _run():
+        try:
+            resp = client.models.generate_content(
+                model=MODEL_NAMES[0],
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    max_output_tokens=120,
+                    temperature=0.0,
+                    http_options=types.HttpOptions(timeout=int(max(500, timeout_s*1000))),
+                ),
+            )
+            out = (getattr(resp, "text", None) or "").strip()
+            result["text"] = out
+        except Exception:
+            result["text"] = None
+
+    th = threading.Thread(target=_run, daemon=True)
+    th.start()
+    th.join(timeout=timeout_s)
+    out = result.get("text")
+    if not out:
+        return cleaned
+    # Sanity checks: reject obviously bad/unsafe rewrites.
+    if len(out) > max(200, len(cleaned) * 3):
+        return cleaned
+    if len(out) < 2:
+        return cleaned
+    lowered = out.lower()
+    if lowered.startswith(("corrected:", "rewrite:", "message:")):
+        out = out.split(":", 1)[1].strip()
+    if not out:
+        return cleaned
+    # Preserve key technical tokens if present.
+    tokens = re.findall(r"\b[A-Za-z][A-Za-z0-9+_.#-]{1,}\b", cleaned)
+    important = [t for t in tokens if (t.isupper() and len(t) <= 12) or any(c.isdigit() for c in t) or any(c in t for c in "+#_.") or t.lower() in ("java","python","javascript","typescript","c","c++","c#","sql","html","css","react","node","api","http","https","osi","tcp","udp","dbms","oop")]
+    missing = [t for t in important if t.lower() not in out.lower()]
+    if missing:
+        # If correction dropped important terms, fall back.
+        return cleaned
+    # Do not return multi-line/markdowny junk.
+    if "\n" in out or out.startswith("```"):
+        return cleaned
+    return out
+
+
 def get_gemini_response(user_question):
     """Compatibility wrapper for non-streaming callers."""
     messages = list(st.session_state.messages[-6:])

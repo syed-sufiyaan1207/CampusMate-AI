@@ -202,7 +202,7 @@ import urllib.request
 
 import conversation_store
 import memory_store
-from backend import MODEL_NAMES, client, stream_gemini_response
+from backend import MODEL_NAMES, client, stream_gemini_response, correct_voice_transcript
 from memory_store import add_memory
 from memory_commands import detect_memory_command, execute_memory_command
 
@@ -1100,6 +1100,14 @@ def campusmate_chat():
 
             if not question and submitted_file:
                 question = "Analyze the uploaded file and explain its contents clearly."
+
+            # Voice dictation: lightly correct grammar AFTER manual submit.
+            # Never changes typed messages; fail-open to original on any issue.
+            if question and not submitted_file and submitted.get("voice_dictated") is True:
+                try:
+                    question = correct_voice_transcript(question) or question
+                except Exception:
+                    pass
 
             memory_command_response = None
 

@@ -496,6 +496,7 @@ const CampusMate = ({
   const readAloudIndexRef = useRef<number | null>(null)
   const speechRecognitionRef = useRef<any>(null)
   const voiceInputWantActiveRef = useRef(false)
+  const voiceDictatedRef = useRef(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -722,7 +723,10 @@ const CampusMate = ({
         // User reviews/edits, then presses Enter or clicks Send.
         const spoken = (finalText + interim).trim()
         const combined = [baseText, spoken].filter(Boolean).join(" ").trim()
-        if (combined) setInput(combined)
+        if (combined) {
+          setInput(combined)
+          voiceDictatedRef.current = true
+        }
       }
 
       recognition.onerror = (event: any) => {
@@ -1104,11 +1108,13 @@ const CampusMate = ({
     }
   }, [voiceClientSecret, voiceModeOpen, voiceRequestId, profileName, college])
 
-  const sendPrompt = (prompt: string) => {
+  const sendPrompt = (prompt: string, options?: { voiceDictated?: boolean }) => {
     const text = prompt.trim()
 
     if ((!text && !attachedFile) || isProcessing) return
 
+    const voiceDictated = !!options?.voiceDictated
+    voiceDictatedRef.current = false
     setInput("")
     setIsSubmitting(true)
 
@@ -1118,6 +1124,7 @@ const CampusMate = ({
     setTriggerValue("submitted_prompt", {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       text,
+      voice_dictated: voiceDictated,
       file_name: attachedFile?.name ?? null,
       file_data: attachedFile?.data ?? null,
       file_type: attachedFile?.type ?? null,
@@ -1382,6 +1389,7 @@ const CampusMate = ({
    * on a stale index must not be hidden by mistake.
    */
   const clearChat = () => {
+    voiceDictatedRef.current = false
     setInput("")
     setSearch("")
     setMode(null)
@@ -1410,6 +1418,7 @@ const CampusMate = ({
    * the trigger only reaches the conversation store.
    */
   const clearAllChats = () => {
+    voiceDictatedRef.current = false
     setInput("")
     setSearch("")
     setMode(null)
@@ -1557,6 +1566,7 @@ const CampusMate = ({
 
   useEffect(() => {
     setLocalVoiceMessages([])
+    voiceDictatedRef.current = false
   }, [activeConversationId])
 
   useEffect(() => {
@@ -3081,16 +3091,24 @@ const CampusMate = ({
                   ref={composerInputRef}
                   value={input}
                   onPaste={handleComposerPaste}
-                  onChange={(e) =>
-                    setInput(e.target.value)
-                  }
+                  onChange={(e) => {
+                    const next = e.target.value
+                    // Empty composer resets voice flag. Edits to an existing
+                    // voice-dictated transcript preserve it (correction applies on submit).
+                    if (!next.trim()) {
+                      voiceDictatedRef.current = false
+                    }
+                    // If already voice-dictated, keep flag true while editing.
+                    // If false, keep false (manual typing).
+                    setInput(next)
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault()
                       e.stopPropagation()
 
                       if (!isProcessing) {
-                        sendPrompt(input)
+                        sendPrompt(input, { voiceDictated: voiceDictatedRef.current })
                       }
                     }
                   }}
@@ -3113,7 +3131,7 @@ const CampusMate = ({
               <button
                 className="send-button"
                 type="button"
-                onClick={() => sendPrompt(input)}
+                onClick={() => sendPrompt(input, { voiceDictated: voiceDictatedRef.current })}
                 disabled={
                   (!input.trim() && !attachedFile) || isProcessing
                 }
