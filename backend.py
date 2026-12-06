@@ -360,217 +360,180 @@ def stream_gemini_response(messages, file_context=None, uploaded_file=None, requ
             "Sorry, I couldn't process that request right now. "
             "Please try again."
         )
-def _capitalize_first_alpha(s):
+def _local_voice_cleanup(text):
+    """Minimal deterministic fallback for voice transcripts.
+
+    This is intentionally conservative: it normalizes whitespace/capitalization/
+    terminal punctuation only. It is NOT full grammar correction; Gemini is the
+    primary correction engine when available.
+    """
     import re
-    m = re.search(r"[A-Za-z]", s)
-    if not m:
+    if text is None:
+        return text
+    raw = str(text)
+    if not raw.strip():
+        return raw.strip()
+    # Don't touch code-like/multiline content.
+    if "\n" in raw or "```" in raw:
+        return raw.strip()
+    s = " ".join(raw.split()).strip()
+    if not s:
         return s
-    i = m.start()
-    return s[:i] + s[i].upper() + s[i+1:]
 
-
-def _is_question_clause(s):
-    import re
-    lower = s.strip().lower().strip(" .!?")
-    q_starts = ("who ","what ","when ","where ","why ","how ","which ",
-                "is ","are ","am ","do ","does ","did ","can ","could ",
-                "will ","would ","should ","may ","might ","have ","has ","had ",
-                "who'","what'","when'","where'","why'","how'",
-                "who's","what's","when's","where's","why's","how's")
-    if lower.startswith(q_starts):
-        return True
-    # common question phrases
-    if lower in ("what's up", "whats up", "how are you", "how are you doing",
-                 "how's it going", "hows it going", "what are you doing",
-                 "what are you doing today", "what's going on", "whats going on"):
-        return True
-    if lower.startswith(("what's up", "whats up", "how are you", "how's it going", "hows it going",
-                         "what's going on", "whats going on")):
-        return True
-    # Greeting + question: "Hello, what's up" / "Hey, how are you doing"
-    m = re.match(r"^(?:hi|hello|hey|ok|okay|thanks|thank you)[,! ]+\s*(.+)$", lower)
+    # Capitalize first alphabetic character.
+    m = re.search(r"[A-Za-z]", s)
     if m:
-        rest = m.group(1).strip().strip(" .!?")
-        if rest.startswith(q_starts):
-            return True
-        if rest in ("what's up", "whats up", "what's going on", "whats going on"):
-            return True
-        if rest.startswith(("what's up", "whats up", "how are you", "how's it going", "hows it going",
-                            "what's going on", "whats going on")):
-            return True
+        i = m.start()
+        s = s[:i] + s[i].upper() + s[i + 1:]
+
+    # Ensure terminal punctuation when missing.
+    if s and s[-1] not in ".?!":
+        # Heuristic: question-like starts get '?', otherwise '.'.
+        lower = s.lower()
+        q_start = ("who ", "what ", "when ", "where ", "why ", "how ", "which ",
+                   "is ", "are ", "am ", "do ", "does ", "did ", "can ", "could ",
+                   "will ", "would ", "should ", "may ", "might ", "have ", "has ", "had ",
+                   "who'", "what'", "when'", "where'", "why'", "how'")
+        if lower.startswith(q_start):
+            s += "?"
+        else:
+            s += "."
+    return s
+
+
+def _looks_like_unsafe_correction(original: str, corrected: str) -> bool:
+    """Reject corrections that are likely hallucinated/answers/meaning-changing."""
+    import re
+    orig = " ".join(str(original).split()).strip()
+    cand = " ".join(str(corrected).split()).strip()
+    if not cand:
+        return True
+    if "\n" in corrected or "```" in corrected:
+        return True
+    # Too short/too long relative to original.
+    if len(cand) < 2:
+        return True
+    if len(cand) > max(240, len(orig) * 4):
+        return True
+    # Refusal/answer-y preambles.
+    low = cand.lower()
+    bad_prefixes = (
+        "corrected:", "correction:", "rewrite:", "rewritten:", "message:",
+        "here is", "here's", "sure", "i can", "i can't", "i cannot",
+        "the corrected", "corrected transcript", "transcript:",
+    )
+    if low.startswith(bad_prefixes):
+        # allow stripping prefix elsewhere; but if it still starts this way it's suspicious
+        return True
+
+    # If model answered instead of correcting (very long explanatory output), reject.
+    # (Length ratio already handled; this catches obvious answer patterns.)
+    answer_markers = (
+        "as an ai", "i am an ai", "here are", "let me explain", "in summary",
+        "the answer is", "you should", "you can use", "steps:", "step 1",
+    )
+    if any(m in low for m in answer_markers) and len(cand) > len(orig) + 80:
+        return True
+
+    # Preserve important technical tokens/numbers/acronyms/identifiers.
+    orig_tokens = re.findall(r"[A-Za-z][A-Za-z0-9+_.#-]*|\d+(?:\.\d+)?", orig)
+    important = []
+    for raw_tok in orig_tokens:
+        tok = raw_tok.strip(".,;:!?()[]{}\"'")
+        if not tok:
+            continue
+        if tok.isdigit() or re.fullmatch(r"\d+(?:\.\d+)?", tok):
+            important.append(tok)
+            continue
+        if any(c.isdigit() for c in tok) or any(c in tok for c in "+#_"):
+            important.append(tok)
+            continue
+        # dots/hyphens inside identifiers (node.js, e-mail-like tokens) matter,
+        # but trailing sentence punctuation should not.
+        if "." in tok or (tok.count("-") > 0 and not tok.startswith("-")):
+            # keep likely identifiers like node.js; skip normal words
+            if any(c.isalpha() for c in tok) and any(c in tok for c in "._"):
+                important.append(tok)
+                continue
+        if tok.isupper() and 2 <= len(tok) <= 12:
+            important.append(tok)
+            continue
+        # Common tech/proper nouns worth preserving when present.
+        if tok.lower() in {
+            "java","python","javascript","typescript","c","c++","c#","sql","html","css",
+            "react","node","api","http","https","tcp","udp","osi","dbms","oop","llm",
+            "gemini","supabase","postgresql","sqlite","streamlit","github","oauth"
+        }:
+            important.append(tok)
+    cand_lower = cand.lower()
+    missing = [tok for tok in important if tok.lower() not in cand_lower]
+    if missing:
+        return True
+
     return False
 
 
-def _ensure_sentence_punctuation(s):
-    s = s.rstrip()
-    if not s:
-        return s
-    if s[-1] in ".?!":
-        return s
-    if _is_question_clause(s):
-        return s + "?"
-    return s + "."
+def _strip_correction_preamble(text: str) -> str:
+    s = str(text or "").strip()
+    low = s.lower()
+    for prefix in ("corrected transcript:", "corrected:", "correction:", "rewrite:", "rewritten:", "message:", "transcript:"):
+        if low.startswith(prefix):
+            s = s.split(":", 1)[1].strip()
+            break
+    # Remove wrapping quotes.
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        s = s[1:-1].strip()
+    return s
 
 
-def _split_voice_sentences(s):
-    """Heuristic sentence splitter for unpunctuated voice transcripts."""
-    import re
-    text = " ".join(s.split()).strip()
-    if not text:
-        return []
-    # If user already included sentence punctuation, keep it (just split on it).
-    if re.search(r"[.?!]\s+\S", text) or (text.endswith((".", "?", "!")) and text.count(".")+text.count("?")+text.count("!") > 1):
-        parts = re.split(r"(?<=[.?!])\s+", text)
-        return [p.strip() for p in parts if p.strip()]
-
-    parts = [text]
-
-    # Split off leading greeting when followed by more text.
-    new_parts = []
-    for part in parts:
-        m = re.match(r"^(hi|hello|hey|ok|okay|thanks|thank you)(\s+)(.+)$", part, flags=re.IGNORECASE)
-        if m:
-            greeting = m.group(1)
-            rest = m.group(3).strip()
-            # If rest is a question clause, keep greeting as its own intro.
-            # e.g. "hey how are you doing" -> "Hey," + "how are you doing?"
-            new_parts.append(greeting)
-            new_parts.append(rest)
-        else:
-            new_parts.append(part)
-    parts = new_parts
-
-    # Split before WH-question words or clear imperative-new-sentence verbs.
-    # (Do not split on auxiliary verbs like is/are/do/can to avoid breaking one question.)
-    split_parts = []
-    for part in parts:
-        words = part.split()
-        if len(words) <= 3:
-            split_parts.append(part)
-            continue
-        indices = []
-        for i, w in enumerate(words):
-            if i == 0:
-                continue
-            wl = re.sub(r"[^A-Za-z']", "", w).lower()
-            prev = re.sub(r"[^A-Za-z']", "", words[i-1]).lower() if i > 0 else ""
-            is_wh = bool(re.fullmatch(r"(?:how|what|where|when|why|who|which)", wl))
-            is_imperative = bool(re.fullmatch(r"(?:explain|describe|define|summarize|compare|list|tell)", wl))
-            if not (is_wh or is_imperative):
-                continue
-            # don't split continuations like "and how", "or what", "but why"
-            if prev in ("and","or","but","so","then","than","that","to","for","if","whether","because","about","of","on","in","at","by","with"):
-                continue
-            # don't split "know how", "see how" style mid-clauses
-            if prev in ("know","see","learn","understand","explain","show","tell","teach","remember","guess","check","find","figure","me","us"):
-                continue
-            # for imperative verbs, be extra conservative (avoid "can you explain...", "please explain...")
-            if is_imperative and prev in ("you","i","we","they","he","she","it","please","just","also","lets","let","can","could","would","will","should","may","might","do","does","did"):
-                continue
-            # avoid splitting very small leading fragment
-            if i < 2:
-                continue
-            # avoid splitting if what follows is tiny
-            if len(words) - i < 2:
-                continue
-            # imperative split only when left side looks like a completed clause (>=3 words)
-            if is_imperative and (i < 3):
-                continue
-            indices.append(i)
-        if not indices:
-            split_parts.append(part)
-            continue
-        cut = 0
-        for idx in indices:
-            left = " ".join(words[cut:idx]).strip()
-            right = " ".join(words[idx:]).strip()
-            min_left = 3 if re.fullmatch(r"(?i)(?:explain|describe|define|summarize|compare|list|tell)", re.sub(r"[^A-Za-z']", "", words[idx])) else 2
-            if len(left.split()) >= min_left and len(right.split()) >= 2:
-                split_parts.append(left)
-                cut = idx
-        tail = " ".join(words[cut:]).strip()
-        if tail:
-            split_parts.append(tail)
-    parts = [p for p in split_parts if p.strip()]
-
-    # Merge a lone greeting fragment with next clause using comma when appropriate.
-    merged = []
-    i = 0
-    while i < len(parts):
-        cur = parts[i].strip()
-        if i == 0 and re.fullmatch(r"(?i)hi|hello|hey|ok|okay|thanks|thank you", cur) and i+1 < len(parts):
-            nxt = parts[i+1].strip()
-            # "Hey, how are you doing?"
-            merged.append(cur + ", " + nxt)
-            i += 2
-            continue
-        merged.append(cur)
-        i += 1
-    return merged
+# Bounded voice-correction concurrency: prevents unbounded background thread
+# accumulation when Gemini is slow/timed out. Saturation fails open.
+_GRAMMAR_MAX_INFLIGHT = 2
+_GRAMMAR_SEMAPHORE = threading.BoundedSemaphore(_GRAMMAR_MAX_INFLIGHT)
+# google-genai SDK enforces minimum http_options timeout of 10s.
+# Caller wait is bounded separately; workers hold a semaphore slot until done.
+_GRAMMAR_SDK_TIMEOUT_MS = 10000
+_GRAMMAR_CALLER_TIMEOUT_S = 4.0
 
 
-def _local_voice_cleanup(text):
-    """Fast deterministic cleanup for voice transcripts (fail-safe)."""
-    import re
-    if not text:
-        return text
-    raw = str(text).strip()
-    # Don't touch code-like/multiline content.
-    if "\n" in raw or "```" in raw:
-        return raw
-    s = " ".join(raw.split())
-    if not s:
-        return s
+def correct_voice_transcript(text, timeout_s=None):
+    """General-purpose voice transcript correction.
 
-    # Safe common spoken patterns (small, deterministic).
-    m = re.match(r"^explain\s+me\s+(.+)$", s, flags=re.IGNORECASE)
-    if m:
-        rest = m.group(1).strip().rstrip(".?!")
-        return f"Explain {rest} to me."
-    m = re.match(r"^tell\s+about\s+(.+)$", s, flags=re.IGNORECASE)
-    if m:
-        rest = m.group(1).strip().rstrip(".?!")
-        return f"Tell me about {rest}."
-
-    parts = _split_voice_sentences(s)
-    out = []
-    for part in parts:
-        part = part.strip()
-        if not part:
-            continue
-        part = _capitalize_first_alpha(part)
-        part = _ensure_sentence_punctuation(part)
-        out.append(part)
-    return " ".join(out) if out else _ensure_sentence_punctuation(_capitalize_first_alpha(s))
-
-
-def correct_voice_transcript(text, timeout_s=2.0):
-    """Lightweight grammar correction for voice transcripts.
-
-    Returns corrected text, or the original/locally-cleaned text on any failure.
-    Never raises. Never blocks longer than timeout_s.
+    Primary: Gemini correction (language model) with strict instructions.
+    Fallback: minimal deterministic local cleanup (not full grammar correction).
+    Never raises. Caller wait is bounded; in-flight workers are bounded.
     """
-    import re
     original = "" if text is None else str(text)
     cleaned = _local_voice_cleanup(original)
     if not cleaned:
         return original
-    # Skip correction for very short/empty or code-like inputs.
-    if len(cleaned) < 4 or "```" in original or "\n" in original:
+    # Skip model correction for very short/empty or code-like inputs.
+    if len(cleaned) < 2 or "```" in original or "\n" in original:
         return cleaned
     if client is None:
         return cleaned
 
+    caller_timeout = _GRAMMAR_CALLER_TIMEOUT_S if timeout_s is None else max(0.1, float(timeout_s))
+    # Fail open on saturation (bounded concurrency).
+    acquired = _GRAMMAR_SEMAPHORE.acquire(blocking=False)
+    if not acquired:
+        return cleaned
+
     prompt = (
-        "Rewrite the following voice-transcribed message as clear, grammatically correct text. "
-        "Preserve the user's original meaning and intent exactly. "
-        "Do not add information, examples, or explanations. "
-        "Do not remove technical terms, acronyms, programming identifiers, code, filenames, or product names. "
-        "Keep it concise and natural. Return only the corrected message text.\n\n"
-        f"Message: {cleaned}"
+        "You are a transcript correction engine. Correct the user's voice transcript.\n"
+        "Rules:\n"
+        "- Return ONLY the corrected transcript text.\n"
+        "- Do NOT answer questions, explain, summarize, or add information.\n"
+        "- Do NOT remove or change the intended meaning.\n"
+        "- Preserve technical terms, code, identifiers, acronyms, names, and numbers exactly when appropriate.\n"
+        "- Fix grammar, punctuation, capitalization, spelling, repeated words, and sentence boundaries.\n"
+        "- Split into multiple sentences when the transcript clearly contains multiple thoughts/questions.\n"
+        "- If the transcript is already correct, return it unchanged.\n"
+        "- If meaning is ambiguous, make the smallest safe correction.\n\n"
+        f"Transcript:\n{cleaned}"
     )
 
-    result = {"text": None}
+    result = {"text": None, "done": False}
 
     def _run():
         try:
@@ -578,41 +541,38 @@ def correct_voice_transcript(text, timeout_s=2.0):
                 model=MODEL_NAMES[0],
                 contents=prompt,
                 config=types.GenerateContentConfig(
-                    max_output_tokens=120,
+                    max_output_tokens=min(512, max(120, len(cleaned) * 4)),
                     temperature=0.0,
-                    http_options=types.HttpOptions(timeout=int(max(500, timeout_s*1000))),
+                    http_options=types.HttpOptions(timeout=_GRAMMAR_SDK_TIMEOUT_MS),
                 ),
             )
             out = (getattr(resp, "text", None) or "").strip()
             result["text"] = out
         except Exception:
             result["text"] = None
+        finally:
+            result["done"] = True
+            try:
+                _GRAMMAR_SEMAPHORE.release()
+            except Exception:
+                pass
 
-    th = threading.Thread(target=_run, daemon=True)
-    th.start()
-    th.join(timeout=timeout_s)
+    th = threading.Thread(target=_run, daemon=True, name="cm-grammar")
+    try:
+        th.start()
+    except Exception:
+        _GRAMMAR_SEMAPHORE.release()
+        return cleaned
+    th.join(timeout=caller_timeout)
+    if not result.get("done"):
+        # Caller timed out; worker holds one bounded slot until SDK returns/fails.
+        return cleaned
     out = result.get("text")
     if not out:
         return cleaned
-    # Sanity checks: reject obviously bad/unsafe rewrites.
-    if len(out) > max(200, len(cleaned) * 3):
-        return cleaned
-    if len(out) < 2:
-        return cleaned
-    lowered = out.lower()
-    if lowered.startswith(("corrected:", "rewrite:", "message:")):
-        out = out.split(":", 1)[1].strip()
-    if not out:
-        return cleaned
-    # Preserve key technical tokens if present.
-    tokens = re.findall(r"\b[A-Za-z][A-Za-z0-9+_.#-]{1,}\b", cleaned)
-    important = [t for t in tokens if (t.isupper() and len(t) <= 12) or any(c.isdigit() for c in t) or any(c in t for c in "+#_.") or t.lower() in ("java","python","javascript","typescript","c","c++","c#","sql","html","css","react","node","api","http","https","osi","tcp","udp","dbms","oop")]
-    missing = [t for t in important if t.lower() not in out.lower()]
-    if missing:
-        # If correction dropped important terms, fall back.
-        return cleaned
-    # Do not return multi-line/markdowny junk.
-    if "\n" in out or out.startswith("```"):
+
+    out = _strip_correction_preamble(out)
+    if _looks_like_unsafe_correction(cleaned, out):
         return cleaned
     return out
 
