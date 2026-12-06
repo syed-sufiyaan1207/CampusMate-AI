@@ -170,6 +170,62 @@ def test_manual_typed_messages_remain_unflagged():
     assert "sendPrompt(input, { voiceDictated: voiceDictatedRef.current })" in t
 
 
+def test_regression_hello_whats_up_how_are_you():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("hello what's up  how are you", timeout_s=0.1)
+    assert out == "Hello, what's up? How are you?"
+
+
+def test_regression_what_are_you_doing_today():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("what are you doing today", timeout_s=0.1)
+    assert out == "What are you doing today?"
+
+
+def test_regression_explain_me_binary_search():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("explain me binary search", timeout_s=0.1)
+    assert out == "Explain binary search to me."
+
+
+def test_regression_hey_how_are_you_doing():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("hey how are you doing", timeout_s=0.1)
+    assert out == "Hey, how are you doing?"
+
+
+def test_regression_hi_how_are_you_what_are_you_doing():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("hi how are you what are you doing", timeout_s=0.1)
+    assert out == "Hi, how are you? What are you doing?"
+
+
+def test_regression_hey_whats_going_on():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("hey what's going on", timeout_s=0.1)
+    assert out == "Hey, what's going on?"
+
+
+def test_regression_can_you_explain_ml_and_give_examples():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("can you explain machine learning and give me examples", timeout_s=0.1)
+    assert out == "Can you explain machine learning and give me examples?"
+
+
+def test_regression_know_how_then_explain_time_complexity():
+    b = _load_backend()
+    b.client = None
+    out = b.correct_voice_transcript("I know how binary search works explain its time complexity", timeout_s=0.1)
+    assert out == "I know how binary search works. Explain its time complexity."
+
+
 def test_voice_flag_resets_on_send_and_conversation_switch():
     t = (ROOT / 'campusmate_ui/frontend/src/CampusMate.tsx').read_text(encoding='utf-8')
     assert "voiceDictatedRef.current = false\n    setInput(\"\")" in t

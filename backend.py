@@ -360,6 +360,155 @@ def stream_gemini_response(messages, file_context=None, uploaded_file=None, requ
             "Sorry, I couldn't process that request right now. "
             "Please try again."
         )
+def _capitalize_first_alpha(s):
+    import re
+    m = re.search(r"[A-Za-z]", s)
+    if not m:
+        return s
+    i = m.start()
+    return s[:i] + s[i].upper() + s[i+1:]
+
+
+def _is_question_clause(s):
+    import re
+    lower = s.strip().lower().strip(" .!?")
+    q_starts = ("who ","what ","when ","where ","why ","how ","which ",
+                "is ","are ","am ","do ","does ","did ","can ","could ",
+                "will ","would ","should ","may ","might ","have ","has ","had ",
+                "who'","what'","when'","where'","why'","how'",
+                "who's","what's","when's","where's","why's","how's")
+    if lower.startswith(q_starts):
+        return True
+    # common question phrases
+    if lower in ("what's up", "whats up", "how are you", "how are you doing",
+                 "how's it going", "hows it going", "what are you doing",
+                 "what are you doing today", "what's going on", "whats going on"):
+        return True
+    if lower.startswith(("what's up", "whats up", "how are you", "how's it going", "hows it going",
+                         "what's going on", "whats going on")):
+        return True
+    # Greeting + question: "Hello, what's up" / "Hey, how are you doing"
+    m = re.match(r"^(?:hi|hello|hey|ok|okay|thanks|thank you)[,! ]+\s*(.+)$", lower)
+    if m:
+        rest = m.group(1).strip().strip(" .!?")
+        if rest.startswith(q_starts):
+            return True
+        if rest in ("what's up", "whats up", "what's going on", "whats going on"):
+            return True
+        if rest.startswith(("what's up", "whats up", "how are you", "how's it going", "hows it going",
+                            "what's going on", "whats going on")):
+            return True
+    return False
+
+
+def _ensure_sentence_punctuation(s):
+    s = s.rstrip()
+    if not s:
+        return s
+    if s[-1] in ".?!":
+        return s
+    if _is_question_clause(s):
+        return s + "?"
+    return s + "."
+
+
+def _split_voice_sentences(s):
+    """Heuristic sentence splitter for unpunctuated voice transcripts."""
+    import re
+    text = " ".join(s.split()).strip()
+    if not text:
+        return []
+    # If user already included sentence punctuation, keep it (just split on it).
+    if re.search(r"[.?!]\s+\S", text) or (text.endswith((".", "?", "!")) and text.count(".")+text.count("?")+text.count("!") > 1):
+        parts = re.split(r"(?<=[.?!])\s+", text)
+        return [p.strip() for p in parts if p.strip()]
+
+    parts = [text]
+
+    # Split off leading greeting when followed by more text.
+    new_parts = []
+    for part in parts:
+        m = re.match(r"^(hi|hello|hey|ok|okay|thanks|thank you)(\s+)(.+)$", part, flags=re.IGNORECASE)
+        if m:
+            greeting = m.group(1)
+            rest = m.group(3).strip()
+            # If rest is a question clause, keep greeting as its own intro.
+            # e.g. "hey how are you doing" -> "Hey," + "how are you doing?"
+            new_parts.append(greeting)
+            new_parts.append(rest)
+        else:
+            new_parts.append(part)
+    parts = new_parts
+
+    # Split before WH-question words or clear imperative-new-sentence verbs.
+    # (Do not split on auxiliary verbs like is/are/do/can to avoid breaking one question.)
+    split_parts = []
+    for part in parts:
+        words = part.split()
+        if len(words) <= 3:
+            split_parts.append(part)
+            continue
+        indices = []
+        for i, w in enumerate(words):
+            if i == 0:
+                continue
+            wl = re.sub(r"[^A-Za-z']", "", w).lower()
+            prev = re.sub(r"[^A-Za-z']", "", words[i-1]).lower() if i > 0 else ""
+            is_wh = bool(re.fullmatch(r"(?:how|what|where|when|why|who|which)", wl))
+            is_imperative = bool(re.fullmatch(r"(?:explain|describe|define|summarize|compare|list|tell)", wl))
+            if not (is_wh or is_imperative):
+                continue
+            # don't split continuations like "and how", "or what", "but why"
+            if prev in ("and","or","but","so","then","than","that","to","for","if","whether","because","about","of","on","in","at","by","with"):
+                continue
+            # don't split "know how", "see how" style mid-clauses
+            if prev in ("know","see","learn","understand","explain","show","tell","teach","remember","guess","check","find","figure","me","us"):
+                continue
+            # for imperative verbs, be extra conservative (avoid "can you explain...", "please explain...")
+            if is_imperative and prev in ("you","i","we","they","he","she","it","please","just","also","lets","let","can","could","would","will","should","may","might","do","does","did"):
+                continue
+            # avoid splitting very small leading fragment
+            if i < 2:
+                continue
+            # avoid splitting if what follows is tiny
+            if len(words) - i < 2:
+                continue
+            # imperative split only when left side looks like a completed clause (>=3 words)
+            if is_imperative and (i < 3):
+                continue
+            indices.append(i)
+        if not indices:
+            split_parts.append(part)
+            continue
+        cut = 0
+        for idx in indices:
+            left = " ".join(words[cut:idx]).strip()
+            right = " ".join(words[idx:]).strip()
+            min_left = 3 if re.fullmatch(r"(?i)(?:explain|describe|define|summarize|compare|list|tell)", re.sub(r"[^A-Za-z']", "", words[idx])) else 2
+            if len(left.split()) >= min_left and len(right.split()) >= 2:
+                split_parts.append(left)
+                cut = idx
+        tail = " ".join(words[cut:]).strip()
+        if tail:
+            split_parts.append(tail)
+    parts = [p for p in split_parts if p.strip()]
+
+    # Merge a lone greeting fragment with next clause using comma when appropriate.
+    merged = []
+    i = 0
+    while i < len(parts):
+        cur = parts[i].strip()
+        if i == 0 and re.fullmatch(r"(?i)hi|hello|hey|ok|okay|thanks|thank you", cur) and i+1 < len(parts):
+            nxt = parts[i+1].strip()
+            # "Hey, how are you doing?"
+            merged.append(cur + ", " + nxt)
+            i += 2
+            continue
+        merged.append(cur)
+        i += 1
+    return merged
+
+
 def _local_voice_cleanup(text):
     """Fast deterministic cleanup for voice transcripts (fail-safe)."""
     import re
@@ -377,31 +526,25 @@ def _local_voice_cleanup(text):
     m = re.match(r"^explain\s+me\s+(.+)$", s, flags=re.IGNORECASE)
     if m:
         rest = m.group(1).strip().rstrip(".?!")
-        s = f"Explain {rest} to me."
-        return s
+        return f"Explain {rest} to me."
     m = re.match(r"^tell\s+about\s+(.+)$", s, flags=re.IGNORECASE)
     if m:
         rest = m.group(1).strip().rstrip(".?!")
-        s = f"Tell me about {rest}."
-        return s
+        return f"Tell me about {rest}."
 
-    # Capitalize first alphabetic character.
-    m = re.search(r"[A-Za-z]", s)
-    if m:
-        i = m.start()
-        s = s[:i] + s[i].upper() + s[i+1:]
-    # Ensure terminal punctuation.
-    if s and s[-1] not in ".?!":
-        q_words = ("who","what","when","where","why","how","which","is","are","am","do","does","did","can","could","will","would","should","may","might","have","has","had")
-        lower = s.lower()
-        if lower.startswith(q_words):
-            s += "?"
-        else:
-            s += "."
-    return s
+    parts = _split_voice_sentences(s)
+    out = []
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        part = _capitalize_first_alpha(part)
+        part = _ensure_sentence_punctuation(part)
+        out.append(part)
+    return " ".join(out) if out else _ensure_sentence_punctuation(_capitalize_first_alpha(s))
 
 
-def correct_voice_transcript(text, timeout_s=1.5):
+def correct_voice_transcript(text, timeout_s=2.0):
     """Lightweight grammar correction for voice transcripts.
 
     Returns corrected text, or the original/locally-cleaned text on any failure.
