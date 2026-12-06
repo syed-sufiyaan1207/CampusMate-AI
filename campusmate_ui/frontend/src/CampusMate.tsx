@@ -2226,7 +2226,7 @@ const CampusMate = ({
                   <div>
                     <h3>Syed Sufiyaan</h3>
                     <p>
-                      Computer Science Student Â· AI/ML Enthusiast
+                      Computer Science Student · AI/ML Enthusiast
                     </p>
                   </div>
                 </div>
@@ -2491,7 +2491,7 @@ const CampusMate = ({
 
               <div className="eyebrow">
                 <Sparkles size={13} />
-                COLLEGE Ã— AI
+                COLLEGE × AI
               </div>
 
               <h1>
@@ -2740,7 +2740,7 @@ const CampusMate = ({
                   }}
                   aria-label="Remove attached file"
                 >
-                  Ã—
+                  ×
                 </button>
               </div>
             )}
@@ -2915,7 +2915,7 @@ const CampusMate = ({
               </div>
 
               <div className="composer-hint">
-                {visibleMessages.length} messages Â· Gemini powered
+                {visibleMessages.length} messages · Gemini powered
               </div>
             </div>
           </form>
