@@ -430,8 +430,34 @@ def run_gemini_stream(
     output_queue,
     file_context=None,
     uploaded_file=None,
+    memory_owner_id=None,
+    memory_question=None,
 ):
     try:
+        # Build memory context in the background thread so it doesn't delay
+        # starting the stream request on the main Streamlit thread.
+        if memory_owner_id and memory_question and not uploaded_file:
+            try:
+                from memory_retriever import build_memory_context
+                memory_context = build_memory_context(
+                    owner_id=memory_owner_id,
+                    user_message=memory_question,
+                )
+                if memory_context:
+                    messages_snapshot.insert(
+                        0,
+                        {
+                            "role": "user",
+                            "content": (
+                                "[SYSTEM MEMORY CONTEXT]\n"
+                                + memory_context
+                                + "\n[END SYSTEM MEMORY CONTEXT]"
+                            ),
+                        },
+                    )
+            except Exception:
+                pass
+
         for chunk in stream_gemini_response(
             messages_snapshot,
             file_context=file_context,
@@ -892,7 +918,7 @@ def extract_uploaded_file(file_name, file_data):
         return None
 
 
-@st.fragment(run_every=0.15, key="campusmate_chat")
+@st.fragment(run_every=0.1, key="campusmate_chat")
 def campusmate_chat():
 
     result = campusmate_ui(
@@ -1104,32 +1130,10 @@ def campusmate_chat():
 
             messages_snapshot = _snapshot_for_gemini()
 
-            # V4 memory retrieval: provide relevant long-term memories
-            # to Gemini without exposing them in the visible chat.
-            if question and not submitted_file:
-                try:
-                    from memory_retriever import build_memory_context
-
-                    memory_context = build_memory_context(
-                        owner_id=_owner(),
-                        user_message=question,
-                    )
-
-                    if memory_context:
-                        messages_snapshot.insert(
-                            0,
-                            {
-                                "role": "user",
-                                "content": (
-                                    "[SYSTEM MEMORY CONTEXT]\n"
-                                    + memory_context
-                                    + "\n[END SYSTEM MEMORY CONTEXT]"
-                                ),
-                            },
-                        )
-                except Exception:
-                    # Memory retrieval must never break normal chat.
-                    pass
+            # Memory retrieval runs inside the background stream thread to avoid
+            # adding retrieval latency before the Gemini request starts.
+            memory_owner_id = _owner() if (question and not submitted_file) else None
+            memory_question = question if (question and not submitted_file) else None
 
             output_queue = Queue()
             st.session_state.stream_queue = output_queue
@@ -1140,6 +1144,8 @@ def campusmate_chat():
                 output_queue,
                 file_context,
                 submitted_file,
+                memory_owner_id,
+                memory_question,
             )
 
     output_queue = st.session_state.stream_queue

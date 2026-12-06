@@ -494,6 +494,8 @@ const CampusMate = ({
   const readAloudRequestRef = useRef<string | null>(null)
   const readAloudTextRef = useRef<string>("")
   const readAloudIndexRef = useRef<number | null>(null)
+  const speechRecognitionRef = useRef<any>(null)
+  const voiceInputWantActiveRef = useRef(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -629,6 +631,14 @@ const CampusMate = ({
   }
 
   const stopVoiceMode = () => {
+    // Stop browser speech-recognition voice input (primary voice mode).
+    voiceInputWantActiveRef.current = false
+    try {
+      speechRecognitionRef.current?.stop?.()
+    } catch {}
+    speechRecognitionRef.current = null
+
+    // Legacy Gemini Live cleanup (kept for compatibility; not used by voice input).
     try {
       voiceSocketRef.current?.close(1000, "user stopped")
     } catch {}
@@ -670,30 +680,101 @@ const CampusMate = ({
   }
 
   const requestVoiceMode = () => {
-    if (isProcessing || voiceModeOpen) return
+    // Voice mode = speech-to-text input for normal chat (no auto TTS response).
+    if (voiceModeOpen) {
+      stopVoiceMode()
+      return
+    }
+    if (isProcessing) return
     setAttachmentMenuOpen(false)
     setVoiceError(null)
-    setVoiceStatus("connecting")
 
-    // Create/resume the playback context directly from the tap/click. This is
-    // important on iOS, where Web Audio can otherwise be blocked by autoplay
-    // policy when the connection finishes asynchronously.
-    try {
-      const playback = new AudioContext({ sampleRate: 24000 })
-      voicePlaybackContextRef.current = playback
-      void playback.resume()
-    } catch {
-      // The connection will surface a useful error if audio cannot start.
+    const SpeechRecognitionCtor =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    if (!SpeechRecognitionCtor) {
+      setVoiceError("Voice input is not supported in this browser. Use Chrome/Edge.")
+      setVoiceModeOpen(true)
+      setVoiceStatus("idle")
+      return
     }
 
-    setVoiceModeOpen(true)
-    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-    voiceConnectRequestRef.current = requestId
-    setTriggerValue("voice_session_requested", { id: requestId })
+    try {
+      const recognition = new SpeechRecognitionCtor()
+      recognition.continuous = true
+      recognition.interimResults = true
+      recognition.lang = "en-US"
+      speechRecognitionRef.current = recognition
+      voiceInputWantActiveRef.current = true
+      setVoiceModeOpen(true)
+      setVoiceStatus("listening")
+
+      let finalText = ""
+      recognition.onresult = (event: any) => {
+        let interim = ""
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const res = event.results[i]
+          const txt = res?.[0]?.transcript || ""
+          if (res.isFinal) finalText += txt + " "
+          else interim += txt
+        }
+        // Show interim/final text in the composer so user sees what's heard.
+        const combined = (finalText + interim).trim()
+        if (combined) setInput(combined)
+
+        // When we get a final segment, submit it as a normal chat message.
+        const finalTrimmed = finalText.trim()
+        if (finalTrimmed) {
+          finalText = ""
+          setInput("")
+          setVoiceStatus("thinking")
+          // Send through normal chat pipeline (text response only).
+          sendPrompt(finalTrimmed)
+        }
+      }
+
+      recognition.onerror = (event: any) => {
+        const code = event?.error
+        if (code === "no-speech" || code === "aborted") return
+        setVoiceError(
+          code === "not-allowed"
+            ? "Microphone permission was denied."
+            : "Voice input error. Please try again.",
+        )
+        setVoiceStatus("idle")
+      }
+
+      recognition.onend = () => {
+        // Keep listening for consecutive questions unless user stopped it.
+        if (!voiceInputWantActiveRef.current) {
+          setVoiceStatus("idle")
+          return
+        }
+        if (isProcessing) {
+          // Will restart after processing finishes via effect below.
+          setVoiceStatus("listening")
+          return
+        }
+        try {
+          recognition.start()
+          setVoiceStatus("listening")
+        } catch {
+          // If restart fails, keep overlay open so user can tap again.
+          setVoiceStatus("idle")
+        }
+      }
+
+      recognition.start()
+    } catch {
+      setVoiceError("Could not start voice input. Please try again.")
+      setVoiceStatus("idle")
+    }
   }
 
   useEffect(() => {
     if (!voiceModeOpen) return
+    // Only used by legacy Gemini Live voice sessions (not voice-input mode).
+    if (voiceInputWantActiveRef.current) return
+    if (!voiceConnectRequestRef.current) return
     if (voiceConnectRequestRef.current !== voiceRequestId) return
 
     if (!voiceClientSecret) {
@@ -1480,6 +1561,19 @@ const CampusMate = ({
   useEffect(() => {
     setLocalVoiceMessages([])
   }, [activeConversationId])
+
+  useEffect(() => {
+    if (!voiceModeOpen || !voiceInputWantActiveRef.current) return
+    if (isProcessing) return
+    const rec = speechRecognitionRef.current
+    if (!rec) return
+    try {
+      rec.start()
+      setVoiceStatus("listening")
+    } catch {
+      // already started / not ready; onend will handle retries
+    }
+  }, [isProcessing, voiceModeOpen])
 
   useEffect(() => {
     if (!readAloudRequestId || !readAloudRequestRef.current) return
