@@ -692,8 +692,8 @@ const CampusMate = ({
     const SpeechRecognitionCtor =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
     if (!SpeechRecognitionCtor) {
-      setVoiceError("Voice input is not supported in this browser. Use Chrome/Edge.")
-      setVoiceModeOpen(true)
+      setVoiceError("Voice input is not supported in this browser. Use Chrome/Edge or type your message.")
+      setVoiceModeOpen(false)
       setVoiceStatus("idle")
       return
     }
@@ -2602,83 +2602,7 @@ const CampusMate = ({
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {voiceModeOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 100,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "rgba(7, 7, 10, 0.92)",
-              backdropFilter: "blur(18px)",
-            }}
-          >
-            <div
-              style={{
-                width: "min(92vw, 430px)",
-                textAlign: "center",
-                color: "white",
-                padding: "32px 24px",
-              }}
-            >
-              <div
-                style={{
-                  width: 150,
-                  height: 150,
-                  margin: "0 auto 28px",
-                  borderRadius: "50%",
-                  background: "radial-gradient(circle at 35% 30%, #c4b5fd, #7c3aed 45%, #312e81 75%, #111827)",
-                  boxShadow: voiceStatus === "speaking"
-                    ? "0 0 70px rgba(139,92,246,.65)"
-                    : "0 0 40px rgba(139,92,246,.35)",
-                  transform: voiceStatus === "listening" ? "scale(1.04)" : "scale(1)",
-                  transition: "transform .25s ease, box-shadow .25s ease",
-                }}
-              />
-              <div style={{ fontSize: 25, fontWeight: 700, marginBottom: 8 }}>CampusMate Voice</div>
-              <div style={{ opacity: .72, fontSize: 15, minHeight: 22 }}>
-                {voiceStatus === "connecting" && "Connectingâ€¦"}
-                {voiceStatus === "listening" && "Listeningâ€¦"}
-                {voiceStatus === "thinking" && "Thinkingâ€¦"}
-                {voiceStatus === "speaking" && "Speakingâ€¦"}
-                {voiceStatus === "idle" && (voiceError ? "Voice session stopped" : "Ready")}
-              </div>
-              {voiceError && (
-                <div style={{ marginTop: 16, color: "#fca5a5", fontSize: 13, lineHeight: 1.5 }}>
-                  {voiceError}
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={stopVoiceMode}
-                style={{
-                  marginTop: 30,
-                  width: 62,
-                  height: 62,
-                  borderRadius: "50%",
-                  border: "none",
-                  background: "#ef4444",
-                  color: "white",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  boxShadow: "0 10px 30px rgba(239,68,68,.35)",
-                }}
-                aria-label="Stop Voice Mode"
-              >
-                <X size={25} />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+
 
       <main className="main-panel">
         <header className="topbar">
@@ -3135,41 +3059,59 @@ const CampusMate = ({
 
               <button
                 type="button"
-                className="attach-button"
+                className={cn("attach-button mic-button", voiceModeOpen && "is-listening")}
                 onClick={requestVoiceMode}
-                disabled={isProcessing}
-                aria-label="Start CampusMate Voice Mode"
-                title="CampusMate Voice Mode"
+                disabled={isProcessing && !voiceModeOpen}
+                aria-label={voiceModeOpen ? "Stop voice input" : "Start voice input"}
+                title={voiceModeOpen ? "Stop listening" : "Voice input"}
               >
                 <Mic size={18} />
+                {voiceModeOpen && <span className="mic-live-dot" aria-hidden="true" />}
               </button>
 
-              <textarea
-                ref={composerInputRef}
-                value={input}
-                onPaste={handleComposerPaste}
-                onChange={(e) =>
-                  setInput(e.target.value)
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault()
-                    e.stopPropagation()
-
-                    if (!isProcessing) {
-                      sendPrompt(input)
-                    }
+              <div className="composer-input-wrap">
+                {voiceModeOpen && (
+                  <div className="voice-inline-status" aria-live="polite">
+                    <span className="voice-wave" aria-hidden="true">
+                      <span /><span /><span /><span />
+                    </span>
+                    <span className="voice-inline-label">
+                      {voiceStatus === "thinking" ? "Processing..." : "Listening"}
+                    </span>
+                  </div>
+                )}
+                <textarea
+                  ref={composerInputRef}
+                  value={input}
+                  onPaste={handleComposerPaste}
+                  onChange={(e) =>
+                    setInput(e.target.value)
                   }
-                }}
-                placeholder={
-                  isProcessing
-                    ? "CampusMate is thinking..."
-                    : "Ask CampusMate anything..."
-                }
-                rows={1}
-                disabled={isProcessing}
-                aria-label="Message CampusMate"
-              />
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault()
+                      e.stopPropagation()
+
+                      if (!isProcessing) {
+                        sendPrompt(input)
+                      }
+                    }
+                  }}
+                  placeholder={
+                    isProcessing
+                      ? "CampusMate is thinking..."
+                      : voiceModeOpen
+                        ? "Listening... speak your question"
+                        : "Ask CampusMate anything..."
+                  }
+                  rows={1}
+                  disabled={isProcessing}
+                  aria-label="Message CampusMate"
+                />
+                {voiceError && (
+                  <div className="voice-inline-error" role="status">{voiceError}</div>
+                )}
+              </div>
 
               <button
                 className="send-button"
