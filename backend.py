@@ -160,6 +160,22 @@ def stream_gemini_response(messages, file_context=None, uploaded_file=None):
                         for code in ("408", "429", "500", "502", "503", "504")
                     )
                 )
+                model_unavailable = (
+                    error_code in {400, 403, 404}
+                    or any(
+                        token in error_text
+                        for token in (
+                            "not found",
+                            "not supported",
+                            "unsupported",
+                            "invalid model",
+                            "permission",
+                            "permission_denied",
+                            "api key",
+                            "apikey",
+                        )
+                    )
+                )
 
                 if yielded_text:
                     yield (
@@ -167,6 +183,10 @@ def stream_gemini_response(messages, file_context=None, uploaded_file=None):
                         "Please try again.]"
                     )
                     return
+
+                # If this model is unavailable/misconfigured, try the next one.
+                if model_unavailable:
+                    break
 
                 if not transient_error:
                     yield (

@@ -93,6 +93,15 @@ export type CampusMateStateShape = {
   } | null
   quiz_context: { id: string; baselines: number[] } | null
   voice_session_requested: { id: string } | null
+  voice_transcript: {
+    id: string
+    role: "user" | "assistant"
+    text: string
+  } | null
+  read_aloud_requested: {
+    id: string
+    text: string
+  } | null
 }
 
 export type CampusMateDataShape = {
@@ -105,6 +114,8 @@ export type CampusMateDataShape = {
   pending: boolean
   voiceClientSecret: string | null
   voiceRequestId: string | null
+  readAloudAudio: string | null
+  readAloudRequestId: string | null
 }
 
 export type CampusMateProps = Pick<
@@ -429,6 +440,8 @@ const CampusMate = ({
   pending,
   voiceClientSecret,
   voiceRequestId,
+  readAloudAudio,
+  readAloudRequestId,
   setStateValue,
   setTriggerValue,
 }: CampusMateProps) => {
@@ -455,10 +468,12 @@ const CampusMate = ({
   >(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [readAloudIndex, setReadAloudIndex] = useState<number | null>(null)
+  const [readAloudPaused, setReadAloudPaused] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [voiceModeOpen, setVoiceModeOpen] = useState(false)
   const [voiceStatus, setVoiceStatus] = useState<"idle" | "connecting" | "listening" | "thinking" | "speaking">("idle")
   const [voiceError, setVoiceError] = useState<string | null>(null)
+  const [localVoiceMessages, setLocalVoiceMessages] = useState<ChatMessage[]>([])
   const voiceSocketRef = useRef<WebSocket | null>(null)
   const voiceSetupCompleteRef = useRef(false)
   const voiceReadyForMicRef = useRef(false)
@@ -470,6 +485,15 @@ const CampusMate = ({
   const voicePlaybackCursorRef = useRef(0)
   const voiceConnectRequestRef = useRef<string | null>(null)
   const voiceSecretRef = useRef<string | null>(null)
+  const voiceUserTranscriptRef = useRef("")
+  const voiceAssistantTranscriptRef = useRef("")
+  const voiceTurnIdRef = useRef(0)
+  const voiceUserEmittedTurnRef = useRef(0)
+  const voiceAssistantEmittedTurnRef = useRef(0)
+  const readAloudAudioRef = useRef<HTMLAudioElement | null>(null)
+  const readAloudRequestRef = useRef<string | null>(null)
+  const readAloudTextRef = useRef<string>("")
+  const readAloudIndexRef = useRef<number | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -637,6 +661,8 @@ const CampusMate = ({
     voiceSecretRef.current = null
     voiceReadyForMicRef.current = false
     voiceConnectRequestRef.current = null
+    voiceUserTranscriptRef.current = ""
+    voiceAssistantTranscriptRef.current = ""
 
     setVoiceModeOpen(false)
     setVoiceStatus("idle")
@@ -787,6 +813,9 @@ const CampusMate = ({
               const serverContent = message.serverContent
 
               if (serverContent?.interrupted) {
+                // Interrupted/barge-in: stop audio. Drop any unfinished assistant
+                // transcript so we don't persist a partial answer.
+                voiceAssistantTranscriptRef.current = ""
                 clearVoicePlayback(
                   voicePlaybackContextRef.current,
                   voicePlaybackSourcesRef.current,
@@ -841,11 +870,61 @@ const CampusMate = ({
                 }
               }
 
-              if (serverContent?.inputTranscription) {
+              const inputText = serverContent?.inputTranscription?.text
+              if (typeof inputText === "string" && inputText.trim()) {
+                if (voiceUserTranscriptRef.current && !voiceUserTranscriptRef.current.endsWith(" ") && !inputText.startsWith(" ")) {
+                  voiceUserTranscriptRef.current += " "
+                }
+                voiceUserTranscriptRef.current += inputText
                 setVoiceStatus("thinking")
               }
 
+              const outputText = serverContent?.outputTranscription?.text
+              const hasOutputAudio = Boolean(serverContent?.modelTurn?.parts?.some((p: any) => p?.inlineData?.data))
+              if (typeof outputText === "string" && outputText.trim()) {
+                if (voiceAssistantTranscriptRef.current && !voiceAssistantTranscriptRef.current.endsWith(" ") && !outputText.startsWith(" ")) {
+                  voiceAssistantTranscriptRef.current += " "
+                }
+                voiceAssistantTranscriptRef.current += outputText
+              }
+
+              // Emit the user's transcript as soon as the model starts responding,
+              // so the chat shows the question before/during the spoken answer.
+              const assistantStarted = Boolean(
+                (typeof outputText === "string" && outputText.trim()) || hasOutputAudio
+              )
+              if (assistantStarted) {
+                const pendingUser = voiceUserTranscriptRef.current.trim()
+                if (pendingUser && voiceUserEmittedTurnRef.current !== voiceTurnIdRef.current + 1) {
+                  const turnId = voiceTurnIdRef.current + 1
+                  voiceUserEmittedTurnRef.current = turnId
+                  const id = `voice-user-${turnId}-${Date.now()}`
+                  setLocalVoiceMessages((prev) => [...prev, { role: "user", content: pendingUser }])
+                  setTriggerValue("voice_transcript", { id, role: "user", text: pendingUser })
+                  voiceUserTranscriptRef.current = ""
+                }
+              }
+
               if (serverContent?.turnComplete) {
+                const turnId = ++voiceTurnIdRef.current
+                const userText = voiceUserTranscriptRef.current.trim()
+                const assistantText = voiceAssistantTranscriptRef.current.trim()
+
+                if (userText && voiceUserEmittedTurnRef.current !== turnId) {
+                  voiceUserEmittedTurnRef.current = turnId
+                  const id = `voice-user-${turnId}-${Date.now()}`
+                  setLocalVoiceMessages((prev) => [...prev, { role: "user", content: userText }])
+                  setTriggerValue("voice_transcript", { id, role: "user", text: userText })
+                }
+                if (assistantText && voiceAssistantEmittedTurnRef.current !== turnId) {
+                  voiceAssistantEmittedTurnRef.current = turnId
+                  const id = `voice-assistant-${turnId}-${Date.now()}`
+                  setLocalVoiceMessages((prev) => [...prev, { role: "assistant", content: assistantText }])
+                  setTriggerValue("voice_transcript", { id, role: "assistant", text: assistantText })
+                }
+
+                voiceUserTranscriptRef.current = ""
+                voiceAssistantTranscriptRef.current = ""
                 voiceReadyForMicRef.current = true
                 setVoiceStatus("listening")
               }
@@ -1277,49 +1356,51 @@ const CampusMate = ({
     }
   }
 
-  const stopReadAloud = () => {
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.resume()
-    setReadAloudIndex(null)
-  }
-
-  const readAloud = (text: string, index: number) => {
-    if (!("speechSynthesis" in window)) {
-      window.alert("Read Aloud is not supported in this browser.")
-      return
-    }
-
-    if (readAloudIndex === index) {
-      stopReadAloud()
-      return
-    }
-
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.resume()
-
-    const spoken = text
+  const cleanForSpeech = (text: string) =>
+    text
       .replace(/```[\s\S]*?```/g, " Code block omitted. ")
       .replace(/`([^`]+)`/g, "$1")
-      .replace(/\$\$[\s\S]*?\$\$/g, " mathematical expression ")
-      .replace(/\\\[[\s\S]*?\\\]/g, " mathematical expression ")
-      .replace(/\\\([\s\S]*?\\\)/g, " mathematical expression ")
-      .replace(/\$[^$]+\$/g, " mathematical expression ")
+      .replace(/\$\$[\s\S]*?\$\$/g, " mathematical expression. ")
+      .replace(/\\\[[\s\S]*?\\\]/g, " mathematical expression. ")
+      .replace(/\\\([\s\S]*?\\\)/g, " mathematical expression. ")
+      .replace(/\$[^$]+\$/g, " mathematical expression. ")
+      .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .replace(/\*\*(.*?)\*\*/g, "$1")
       .replace(/\*(.*?)\*/g, "$1")
+      .replace(/__(.*?)__/g, "$1")
+      .replace(/_(.*?)_/g, "$1")
       .replace(/^#{1,6}\s+/gm, "")
       .replace(/^\s*[-*]\s+/gm, "")
       .replace(/^\s*\d+\.\s+/gm, "")
       .replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u20E3]/gu, " ")
-      .replace(/([A-Za-z])\1{2,}/g, "$1")
-      .replace(/([!?.,])\1+/g, "$1")
       .replace(/\s+/g, " ")
       .trim()
 
-    if (!spoken) return
+  const stopReadAloud = () => {
+    try { window.speechSynthesis.cancel() } catch {}
+    try { window.speechSynthesis.resume() } catch {}
+    const a = readAloudAudioRef.current
+    if (a) {
+      try { a.pause() } catch {}
+      try { a.currentTime = 0 } catch {}
+      readAloudAudioRef.current = null
+    }
+    readAloudRequestRef.current = null
+    readAloudIndexRef.current = null
+    setReadAloudPaused(false)
+    setReadAloudIndex(null)
+  }
 
+  const speakWithBrowserTts = (spoken: string, index: number) => {
+    if (!("speechSynthesis" in window)) {
+      window.alert("Read Aloud is not supported in this browser.")
+      return
+    }
+    window.speechSynthesis.cancel()
+    window.speechSynthesis.resume()
     const utterance = new SpeechSynthesisUtterance(spoken)
     const voices = window.speechSynthesis.getVoices()
-
     const preferredVoice =
       voices.find((voice) => /Aria.*Natural/i.test(voice.name)) ||
       voices.find((voice) => /Jenny.*Natural/i.test(voice.name)) ||
@@ -1330,29 +1411,60 @@ const CampusMate = ({
       voices.find((voice) => /Google US English/i.test(voice.name)) ||
       voices.find((voice) => /^en[-_]US/i.test(voice.lang)) ||
       voices.find((voice) => /^en[-_]/i.test(voice.lang))
-
-    if (preferredVoice) {
-      utterance.voice = preferredVoice
-    }
-
-    utterance.rate = 0.90
-    utterance.pitch = 1.08
-    utterance.volume = 0.85
-
-    utterance.onstart = () => {
-      setReadAloudIndex(index)
-    }
-
-    utterance.onend = () => {
-      setReadAloudIndex(null)
-    }
-
-    utterance.onerror = () => {
-      setReadAloudIndex(null)
-    }
-
+    if (preferredVoice) utterance.voice = preferredVoice
+    utterance.rate = 0.95
+    utterance.pitch = 1.0
+    utterance.volume = 0.95
+    utterance.onstart = () => { setReadAloudIndex(index); setReadAloudPaused(false) }
+    utterance.onend = () => { setReadAloudIndex(null); setReadAloudPaused(false) }
+    utterance.onerror = () => { setReadAloudIndex(null); setReadAloudPaused(false) }
     setReadAloudIndex(index)
+    setReadAloudPaused(false)
     window.speechSynthesis.speak(utterance)
+  }
+
+  const readAloud = (text: string, index: number) => {
+    if (readAloudIndex === index) {
+      const a = readAloudAudioRef.current
+      if (a) {
+        if (a.paused) {
+          void a.play().catch(() => {})
+          setReadAloudPaused(false)
+        } else {
+          a.pause()
+          setReadAloudPaused(true)
+        }
+        return
+      }
+      // Browser TTS fallback: pause/resume if supported, else stop.
+      if ("speechSynthesis" in window) {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume()
+          setReadAloudPaused(false)
+        } else if (window.speechSynthesis.speaking) {
+          window.speechSynthesis.pause()
+          setReadAloudPaused(true)
+        } else {
+          stopReadAloud()
+        }
+        return
+      }
+      stopReadAloud()
+      return
+    }
+
+    stopReadAloud()
+    const spoken = cleanForSpeech(text)
+    if (!spoken) return
+
+    // Request high-quality Gemini TTS from backend; fall back to browser TTS.
+    const requestId = `ra-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    readAloudRequestRef.current = requestId
+    readAloudTextRef.current = spoken
+    readAloudIndexRef.current = index
+    setReadAloudPaused(false)
+    setReadAloudIndex(index)
+    setTriggerValue("read_aloud_requested", { id: requestId, text: spoken })
   }
 
   const regenerate = (index: number) => {
@@ -1364,6 +1476,66 @@ const CampusMate = ({
       sendPrompt(previousUser.content)
     }
   }
+
+  useEffect(() => {
+    setLocalVoiceMessages([])
+  }, [activeConversationId])
+
+  useEffect(() => {
+    if (!readAloudRequestId || !readAloudRequestRef.current) return
+    if (readAloudRequestId !== readAloudRequestRef.current) return
+    const spoken = readAloudTextRef.current
+    const activeIndex = readAloudIndexRef.current ?? 0
+    readAloudRequestRef.current = null
+
+    if (readAloudAudio) {
+      try {
+        const audio = new Audio(`data:audio/wav;base64,${readAloudAudio}`)
+        readAloudAudioRef.current = audio
+        audio.onended = () => {
+          if (readAloudAudioRef.current === audio) {
+            readAloudAudioRef.current = null
+            readAloudIndexRef.current = null
+            setReadAloudIndex(null)
+            setReadAloudPaused(false)
+          }
+        }
+        audio.onerror = () => {
+          if (readAloudAudioRef.current === audio) {
+            readAloudAudioRef.current = null
+          }
+          setReadAloudPaused(false)
+          if (spoken) speakWithBrowserTts(spoken, activeIndex)
+        }
+        setReadAloudPaused(false)
+        void audio.play().catch(() => {
+          if (readAloudAudioRef.current === audio) readAloudAudioRef.current = null
+          setReadAloudPaused(false)
+          if (spoken) speakWithBrowserTts(spoken, activeIndex)
+        })
+        return
+      } catch {
+        // fall through to browser TTS
+      }
+    }
+
+    if (spoken) speakWithBrowserTts(spoken, activeIndex)
+  }, [readAloudAudio, readAloudRequestId])
+
+  useEffect(() => {
+    if (localVoiceMessages.length === 0) return
+    setLocalVoiceMessages((prev) =>
+      prev.filter((lm) => !messages.some((m) => m.role === lm.role && m.content === lm.content)),
+    )
+  }, [messages, localVoiceMessages.length])
+
+  const mergedMessages = useMemo(() => {
+    if (localVoiceMessages.length === 0) return messages
+    const missing = localVoiceMessages.filter(
+      (lm) => !messages.some((m) => m.role === lm.role && m.content === lm.content),
+    )
+    return missing.length > 0 ? [...messages, ...missing] : messages
+  }, [messages, localVoiceMessages])
 
   /**
    * The transcript as it should be rendered.
@@ -1382,12 +1554,12 @@ const CampusMate = ({
   const visibleMessages = useMemo(
     () =>
       filterInternalQuizMessages(
-        messages.filter(
+        mergedMessages.filter(
           (message) => message.kind !== "quiz_internal"
         ),
         quiz.requests
       ),
-    [messages, quiz.requests]
+    [mergedMessages, quiz.requests]
   )
 
   useEffect(() => {
@@ -2605,24 +2777,34 @@ const CampusMate = ({
                             }
                             aria-label={
                               readAloudIndex === index
-                                ? "Stop reading aloud"
+                                ? (readAloudPaused ? "Resume reading aloud" : "Pause reading aloud")
                                 : "Read response aloud"
                             }
                             title={
                               readAloudIndex === index
-                                ? "Stop reading aloud"
+                                ? (readAloudPaused ? "Resume" : "Pause")
                                 : "Read aloud"
                             }
                           >
                             {readAloudIndex === index ? (
-                              <VolumeX size={13} />
+                              readAloudPaused ? <Volume2 size={13} /> : <VolumeX size={13} />
                             ) : (
                               <Volume2 size={13} />
                             )}
                             {readAloudIndex === index
-                              ? "Stop"
+                              ? (readAloudPaused ? "Resume" : "Pause")
                               : "Read aloud"}
                           </button>
+                          {readAloudIndex === index && (
+                            <button
+                              onClick={stopReadAloud}
+                              aria-label="Stop reading aloud"
+                              title="Stop"
+                            >
+                              <X size={13} />
+                              Stop
+                            </button>
+                          )}
 
                           <button
                             onClick={() =>

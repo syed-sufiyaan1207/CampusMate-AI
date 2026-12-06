@@ -21,6 +21,8 @@ def campusmate_ui(
     pending=False,
     voice_client_secret=None,
     voice_request_id=None,
+    read_aloud_audio=None,
+    read_aloud_request_id=None,
     key="campusmate-ui",
 ):
     """Render CampusMate React UI and expose one-shot actions as triggers."""
@@ -40,6 +42,8 @@ def campusmate_ui(
             "pending": bool(pending),
             "voiceClientSecret": voice_client_secret,
             "voiceRequestId": voice_request_id,
+            "readAloudAudio": read_aloud_audio,
+            "readAloudRequestId": read_aloud_request_id,
         },
         on_submitted_prompt_change=lambda: None,
         on_file_uploaded_change=lambda: None,
@@ -53,4 +57,6 @@ def campusmate_ui(
         on_persist_signal_change=lambda: None,
         on_quiz_context_change=lambda: None,
         on_voice_session_requested_change=lambda: None,
+        on_voice_transcript_change=lambda: None,
+        on_read_aloud_requested_change=lambda: None,
     )

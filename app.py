@@ -213,6 +213,89 @@ except ImportError:
 from campusmate_ui import campusmate_ui
 
 
+def _gemini_api_key() -> str:
+    return str(
+        st.secrets.get("GEMINI_API_KEY", "")
+        or os.environ.get("GEMINI_API_KEY", "")
+    ).strip()
+
+
+def _generate_read_aloud_audio(text: str) -> str | None:
+    """Generate natural-sounding speech audio for Read Aloud.
+
+    Uses Gemini TTS via the existing GEMINI_API_KEY (no new vendor). Returns a
+    base64-encoded WAV string, or None on failure. The caller should fall back
+    to browser TTS when None is returned.
+
+    Note: this uses the Gemini API (same key/billing as chat). Audio generation
+    is billed as Gemini API usage by Google; no separate TTS product/key needed.
+    """
+    api_key = _gemini_api_key()
+    clean = (text or "").strip()
+    if not api_key or not clean:
+        return None
+
+    # Keep requests bounded; Read Aloud is for a single message.
+    clean = clean[:4000]
+    payload = json.dumps({
+        "contents": [{"parts": [{"text": clean}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": "Kore"}
+                }
+            },
+        },
+        "model": "models/gemini-2.5-flash-preview-tts",
+    }).encode("utf-8")
+
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+        data=payload,
+        method="POST",
+        headers={
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return None
+
+    try:
+        parts = (((body.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+        for part in parts:
+            inline = part.get("inlineData") or {}
+            data = inline.get("data")
+            mime = str(inline.get("mimeType") or "")
+            if not data:
+                continue
+            pcm = base64.b64decode(data)
+            # Gemini TTS returns raw PCM (audio/L16;rate=24000). Wrap as WAV.
+            if "rate=" in mime:
+                try:
+                    rate = int(mime.split("rate=")[-1].split(";")[0])
+                except Exception:
+                    rate = 24000
+            else:
+                rate = 24000
+            import io, wave
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(rate)
+                wf.writeframes(pcm)
+            return base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return None
+    return None
+
+
 def _create_realtime_client_secret() -> str | None:
     """Mint a short-lived Gemini Live ephemeral token.
 
@@ -822,6 +905,8 @@ def campusmate_chat():
         pending=st.session_state.pending,
         voice_client_secret=st.session_state.voice_client_secret,
         voice_request_id=st.session_state.voice_request_id,
+        read_aloud_audio=st.session_state.get("read_aloud_audio"),
+        read_aloud_request_id=st.session_state.get("read_aloud_request_id"),
     )
 
     def trigger(name):
@@ -859,6 +944,26 @@ def campusmate_chat():
         _stamp_quiz_internal(
             (persist_signal or {}).get("quizInternalIndices") or []
         )
+
+    voice_transcript = trigger("voice_transcript")
+    if voice_transcript:
+        vt_text = (voice_transcript.get("text") or "").strip()
+        vt_role = voice_transcript.get("role")
+        vt_id = voice_transcript.get("id")
+        last_vt = st.session_state.get("last_voice_transcript_id")
+        if vt_text and vt_role in ("user", "assistant") and vt_id and vt_id != last_vt:
+            st.session_state.last_voice_transcript_id = vt_id
+            _ensure_active_conversation()
+            st.session_state.messages.append(_new_message(vt_role, vt_text))
+            _persist_active_conversation()
+
+    read_aloud_requested = trigger("read_aloud_requested")
+    if read_aloud_requested:
+        ra_id = (read_aloud_requested or {}).get("id")
+        ra_text = (read_aloud_requested or {}).get("text") or ""
+        if ra_id and ra_id != st.session_state.get("read_aloud_request_id"):
+            st.session_state.read_aloud_audio = _generate_read_aloud_audio(ra_text)
+            st.session_state.read_aloud_request_id = ra_id
 
     submitted_file = None
 
