@@ -708,6 +708,7 @@ const CampusMate = ({
       setVoiceModeOpen(true)
       setVoiceStatus("listening")
 
+      let baseText = (composerInputRef.current?.value || "").trim()
       let finalText = ""
       recognition.onresult = (event: any) => {
         let interim = ""
@@ -717,19 +718,11 @@ const CampusMate = ({
           if (res.isFinal) finalText += txt + " "
           else interim += txt
         }
-        // Show interim/final text in the composer so user sees what's heard.
-        const combined = (finalText + interim).trim()
+        // Show interim/final text in the composer. Do NOT auto-submit.
+        // User reviews/edits, then presses Enter or clicks Send.
+        const spoken = (finalText + interim).trim()
+        const combined = [baseText, spoken].filter(Boolean).join(" ").trim()
         if (combined) setInput(combined)
-
-        // When we get a final segment, submit it as a normal chat message.
-        const finalTrimmed = finalText.trim()
-        if (finalTrimmed) {
-          finalText = ""
-          setInput("")
-          setVoiceStatus("thinking")
-          // Send through normal chat pipeline (text response only).
-          sendPrompt(finalTrimmed)
-        }
       }
 
       recognition.onerror = (event: any) => {
@@ -744,11 +737,15 @@ const CampusMate = ({
       }
 
       recognition.onend = () => {
-        // Keep listening for consecutive questions unless user stopped it.
+        // Keep listening for consecutive dictation unless user stopped it.
         if (!voiceInputWantActiveRef.current) {
           setVoiceStatus("idle")
           return
         }
+        // Preserve recognized text before restart (some browsers reset results).
+        const current = (composerInputRef.current?.value || "").trim()
+        if (current) baseText = current
+        finalText = ""
         if (isProcessing) {
           // Will restart after processing finishes via effect below.
           setVoiceStatus("listening")
@@ -758,7 +755,7 @@ const CampusMate = ({
           recognition.start()
           setVoiceStatus("listening")
         } catch {
-          // If restart fails, keep overlay open so user can tap again.
+          // If restart fails, keep state so user can tap mic again.
           setVoiceStatus("idle")
         }
       }

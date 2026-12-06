@@ -432,11 +432,17 @@ def run_gemini_stream(
     uploaded_file=None,
     memory_owner_id=None,
     memory_question=None,
+    request_id=None,
 ):
+    t0 = time.perf_counter()
+    rid = request_id or "no-request-id"
+    print(f"[campusmate-timing] event=request_received request_id={rid}")
     try:
         # Build memory context in the background thread so it doesn't delay
         # starting the stream request on the main Streamlit thread.
         if memory_owner_id and memory_question and not uploaded_file:
+            t_mem = time.perf_counter()
+            print(f"[campusmate-timing] event=memory_retrieval_start request_id={rid}")
             try:
                 from memory_retriever import build_memory_context
                 memory_context = build_memory_context(
@@ -455,16 +461,25 @@ def run_gemini_stream(
                             ),
                         },
                     )
-            except Exception:
-                pass
+                print(f"[campusmate-timing] event=memory_retrieval_done request_id={rid} ms={round((time.perf_counter()-t_mem)*1000)} ctx={'yes' if memory_context else 'no'}")
+            except Exception as e:
+                print(f"[campusmate-timing] event=memory_retrieval_error request_id={rid} ms={round((time.perf_counter()-t_mem)*1000)} err={type(e).__name__}")
 
+        t_gem = time.perf_counter()
+        first_chunk = True
         for chunk in stream_gemini_response(
             messages_snapshot,
             file_context=file_context,
             uploaded_file=uploaded_file,
+            request_id=rid,
         ):
+            if first_chunk:
+                print(f"[campusmate-timing] event=first_chunk_ui_queue request_id={rid} ms={round((time.perf_counter()-t_gem)*1000)}")
+                first_chunk = False
             output_queue.put(("chunk", chunk))
+        print(f"[campusmate-timing] event=gemini_stream_done request_id={rid} gemini_ms={round((time.perf_counter()-t_gem)*1000)} total_ms={round((time.perf_counter()-t0)*1000)}")
     except Exception as e:
+        print(f"[campusmate-timing] event=gemini_stream_error request_id={rid} ms={round((time.perf_counter()-t0)*1000)} err={type(e).__name__}")
         output_queue.put(("error", str(e)))
     finally:
         output_queue.put(("done", None))
@@ -1146,6 +1161,7 @@ def campusmate_chat():
                 submitted_file,
                 memory_owner_id,
                 memory_question,
+                request_id,
             )
 
     output_queue = st.session_state.stream_queue
