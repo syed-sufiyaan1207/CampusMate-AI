@@ -274,7 +274,7 @@ function formatMarkdown(text: string) {
           if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
             return (
               <span className="markdown-list-item" key={lineIndex}>
-                <span className="markdown-bullet">•</span>
+                <span className="markdown-bullet">â€¢</span>
                 {formatInlineMarkdown(trimmed.slice(2))}
                 {lineIndex < lines.length - 1 && <br />}
               </span>
@@ -855,7 +855,7 @@ const CampusMate = ({
         socket.onerror = (event) => {
           if (cancelled) return
           console.error("CampusMate Gemini Live WebSocket error:", event)
-          setVoiceError("Gemini Live WebSocket error. Open Chrome DevTools → Console for the exact error.")
+          setVoiceError("Gemini Live WebSocket error. Open Chrome DevTools â†’ Console for the exact error.")
           setVoiceStatus("idle")
         }
 
@@ -2188,7 +2188,7 @@ const CampusMate = ({
                   <div>
                     <h3>Syed Sufiyaan</h3>
                     <p>
-                      Computer Science Student · AI/ML Enthusiast
+                      Computer Science Student Â· AI/ML Enthusiast
                     </p>
                   </div>
                 </div>
@@ -2280,7 +2280,7 @@ const CampusMate = ({
                     rel="noreferrer"
                     className="profile-link"
                   >
-                    GitHub ↗
+                    GitHub â†—
                   </a>
 
                   <a
@@ -2289,7 +2289,7 @@ const CampusMate = ({
                     rel="noreferrer"
                     className="profile-link"
                   >
-                    LinkedIn ↗
+                    LinkedIn â†—
                   </a>
                 </div>
               </div>
@@ -2339,10 +2339,10 @@ const CampusMate = ({
               />
               <div style={{ fontSize: 25, fontWeight: 700, marginBottom: 8 }}>CampusMate Voice</div>
               <div style={{ opacity: .72, fontSize: 15, minHeight: 22 }}>
-                {voiceStatus === "connecting" && "Connecting…"}
-                {voiceStatus === "listening" && "Listening…"}
-                {voiceStatus === "thinking" && "Thinking…"}
-                {voiceStatus === "speaking" && "Speaking…"}
+                {voiceStatus === "connecting" && "Connectingâ€¦"}
+                {voiceStatus === "listening" && "Listeningâ€¦"}
+                {voiceStatus === "thinking" && "Thinkingâ€¦"}
+                {voiceStatus === "speaking" && "Speakingâ€¦"}
                 {voiceStatus === "idle" && (voiceError ? "Voice session stopped" : "Ready")}
               </div>
               {voiceError && (
@@ -2444,7 +2444,7 @@ const CampusMate = ({
 
               <div className="eyebrow">
                 <Sparkles size={13} />
-                COLLEGE × AI
+                COLLEGE Ã— AI
               </div>
 
               <h1>
@@ -2693,7 +2693,7 @@ const CampusMate = ({
                   }}
                   aria-label="Remove attached file"
                 >
-                  ×
+                  Ã—
                 </button>
               </div>
             )}
@@ -2868,7 +2868,7 @@ const CampusMate = ({
               </div>
 
               <div className="composer-hint">
-                {visibleMessages.length} messages · Gemini powered
+                {visibleMessages.length} messages Â· Gemini powered
               </div>
             </div>
           </form>
@@ -2886,4 +2886,3 @@ const CampusMate = ({
 export default CampusMate
 
 
-````

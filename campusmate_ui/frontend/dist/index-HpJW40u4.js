@@ -24176,7 +24176,7 @@ function Qb(t) {
       const d = l.trim();
       if (d.startsWith("- ") || d.startsWith("* "))
         return /* @__PURE__ */ x.jsxs("span", { className: "markdown-list-item", children: [
-          /* @__PURE__ */ x.jsx("span", { className: "markdown-bullet", children: "•" }),
+          /* @__PURE__ */ x.jsx("span", { className: "markdown-bullet", children: "â€¢" }),
           Ms(d.slice(2)),
           c < o.length - 1 && /* @__PURE__ */ x.jsx("br", {})
         ] }, c);
@@ -24463,7 +24463,7 @@ const rS = ({
           } catch {
           }
         }, st.onerror = (ft) => {
-          G || (console.error("CampusMate Gemini Live WebSocket error:", ft), it("Gemini Live WebSocket error. Open Chrome DevTools → Console for the exact error."), Ae("idle"));
+          G || (console.error("CampusMate Gemini Live WebSocket error:", ft), it("Gemini Live WebSocket error. Open Chrome DevTools â†’ Console for the exact error."), Ae("idle"));
         }, st.onclose = (ft) => {
           G || (console.warn("CampusMate Gemini Live WebSocket closed:", ft.code, ft.reason), ft.code !== 1e3 && (it(
             ft.reason || `Gemini Live connection closed (${ft.code}).`
@@ -25358,7 +25358,7 @@ const rS = ({
                   /* @__PURE__ */ x.jsx("div", { className: "profile-large-avatar", children: "S" }),
                   /* @__PURE__ */ x.jsxs("div", { children: [
                     /* @__PURE__ */ x.jsx("h3", { children: "Syed Sufiyaan" }),
-                    /* @__PURE__ */ x.jsx("p", { children: "Computer Science Student · AI/ML Enthusiast" })
+                    /* @__PURE__ */ x.jsx("p", { children: "Computer Science Student Â· AI/ML Enthusiast" })
                   ] })
                 ] }),
                 /* @__PURE__ */ x.jsxs("div", { className: "profile-grid", children: [
@@ -25416,7 +25416,7 @@ const rS = ({
                       target: "_blank",
                       rel: "noreferrer",
                       className: "profile-link",
-                      children: "GitHub ↗"
+                      children: "GitHub â†—"
                     }
                   ),
                   /* @__PURE__ */ x.jsx(
@@ -25426,7 +25426,7 @@ const rS = ({
                       target: "_blank",
                       rel: "noreferrer",
                       className: "profile-link",
-                      children: "LinkedIn ↗"
+                      children: "LinkedIn â†—"
                     }
                   )
                 ] })
@@ -25479,10 +25479,10 @@ const rS = ({
               ),
               /* @__PURE__ */ x.jsx("div", { style: { fontSize: 25, fontWeight: 700, marginBottom: 8 }, children: "CampusMate Voice" }),
               /* @__PURE__ */ x.jsxs("div", { style: { opacity: 0.72, fontSize: 15, minHeight: 22 }, children: [
-                je === "connecting" && "Connecting…",
-                je === "listening" && "Listening…",
-                je === "thinking" && "Thinking…",
-                je === "speaking" && "Speaking…",
+                je === "connecting" && "Connectingâ€¦",
+                je === "listening" && "Listeningâ€¦",
+                je === "thinking" && "Thinkingâ€¦",
+                je === "speaking" && "Speakingâ€¦",
                 je === "idle" && (Fe ? "Voice session stopped" : "Ready")
               ] }),
               Fe && /* @__PURE__ */ x.jsx("div", { style: { marginTop: 16, color: "#fca5a5", fontSize: 13, lineHeight: 1.5 }, children: Fe }),
@@ -25577,7 +25577,7 @@ const rS = ({
                 /* @__PURE__ */ x.jsx("div", { className: "hero-orb", children: /* @__PURE__ */ x.jsx(Dp, { size: 30 }) }),
                 /* @__PURE__ */ x.jsxs("div", { className: "eyebrow", children: [
                   /* @__PURE__ */ x.jsx(yo, { size: 13 }),
-                  "COLLEGE × AI"
+                  "COLLEGE Ã— AI"
                 ] }),
                 /* @__PURE__ */ x.jsxs("h1", { children: [
                   "What are we building",
@@ -25778,7 +25778,7 @@ const rS = ({
                           opacity: 0.7
                         },
                         "aria-label": "Remove attached file",
-                        children: "×"
+                        children: "Ã—"
                       }
                     )
                   ]
@@ -25951,7 +25951,7 @@ const rS = ({
                 ] }),
                 /* @__PURE__ */ x.jsxs("div", { className: "composer-hint", children: [
                   Zs.length,
-                  " messages · Gemini powered"
+                  " messages Â· Gemini powered"
                 ] })
               ] })
             ]
@@ -25961,7 +25961,7 @@ const rS = ({
       ] })
     ] })
   ] });
-}, nS = rS````, Ao = /* @__PURE__ */ new WeakMap(), sS = (t) => {
+}, Ao = /* @__PURE__ */ new WeakMap(), iS = (t) => {
   const {
     data: e,
     parentElement: n,
@@ -25973,7 +25973,7 @@ const rS = ({
   let c = Ao.get(n);
   return c || (c = j7.createRoot(l), Ao.set(n, c)), c.render(
     /* @__PURE__ */ x.jsx(V.StrictMode, { children: /* @__PURE__ */ x.jsx(
-      nS,
+      rS,
       {
         ...e,
         setStateValue: s,
@@ -25986,5 +25986,5 @@ const rS = ({
   };
 };
 export {
-  sS as default
+  iS as default
 };
