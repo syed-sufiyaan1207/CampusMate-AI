@@ -1,3 +1,4 @@
+import React, { useState } from "react"
 /**
  * V3 Chat History - the sidebar conversation list.
  *
@@ -11,7 +12,7 @@
  * component never mutates anything by itself.
  */
 
-import { MessageSquare } from "lucide-react"
+import { MessageSquare, Trash2 } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { displayTitle, formatRelativeTime } from "./conversationTitle"
@@ -24,6 +25,7 @@ type ConversationListProps = {
   now: number
   locked: boolean
   onOpen: (id: string) => void
+  onDelete: (id: string) => void
 }
 
 export function ConversationList({
@@ -33,7 +35,10 @@ export function ConversationList({
   now,
   locked,
   onOpen,
+  onDelete,
 }: ConversationListProps) {
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+
   if (conversations.length === 0) {
     return (
       <div className="empty-history">
@@ -48,6 +53,7 @@ export function ConversationList({
     <div className="history-list">
       {conversations.map((conversation) => {
         const isActive = conversation.id === activeConversationId
+        const confirming = pendingDelete === conversation.id
 
         return (
           <div
@@ -79,6 +85,51 @@ export function ConversationList({
                 ) : null}
               </span>
             </button>
+
+            <button
+              type="button"
+              className="history-delete"
+              aria-label={`Delete ${displayTitle(conversation.title, 80)}`}
+              title="Delete conversation"
+              disabled={locked}
+              onClick={(event) => {
+                event.stopPropagation()
+                setPendingDelete(conversation.id)
+              }}
+            >
+              <Trash2 size={13} />
+            </button>
+
+            {confirming ? (
+              <div
+                className="history-confirm"
+                role="alertdialog"
+                aria-label="Confirm conversation deletion"
+              >
+                <p>Delete this chat?</p>
+
+                <div className="clear-confirm-actions">
+                  <button
+                    type="button"
+                    className="clear-confirm-cancel"
+                    onClick={() => setPendingDelete(null)}
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    className="clear-confirm-accept"
+                    onClick={() => {
+                      setPendingDelete(null)
+                      onDelete(conversation.id)
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         )
       })}
@@ -101,3 +152,5 @@ export function ConversationListSkeleton() {
     </div>
   )
 }
+
+

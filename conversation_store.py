@@ -1,12 +1,16 @@
-"""SQLite-backed conversation history for CampusMate (V3 Chat History).
+"""Conversation history for CampusMate (V3 Chat History).
+
+The store is dual-backend: SQLite by default, PostgreSQL (Supabase) whenever
+``SUPABASE_DB_URL`` is configured. The public API is identical either way.
 
 Design constraints this module deliberately satisfies:
 
 * **Python is the source of truth.** The frontend is a stateless Streamlit
   Components v2 renderer, so nothing durable may live in React state.
-* **No external dependency.** Uses the standard library ``sqlite3`` only, so
-  ``requirements.txt`` stays untouched.
-* **The stored database lives outside the repository.** The path defaults to
+* **Owner isolation is enforced twice.** Every query filters by ``owner_id``,
+  and the PostgreSQL schema adds row-level security, so a missed filter still
+  cannot cross accounts.
+* **The SQLite database lives outside the repository.** The path defaults to
   ``%LOCALAPPDATA%\\CampusMate`` on Windows and ``~/.local/share/CampusMate``
   elsewhere, so transcript data can never be committed by accident.
 * **Writes are event driven.** This module is only ever called on discrete
@@ -31,6 +35,8 @@ import time
 import uuid
 from typing import Any, Iterable, Optional
 
+import db_backend
+
 __all__ = [
     "get_db_path",
     "initialize",
@@ -42,6 +48,7 @@ __all__ = [
     "save_messages",
     "update_conversation",
     "delete_conversation",
+    "delete_all_conversations",
     "conversation_count",
     "prune_conversations",
     "derive_title",
@@ -136,29 +143,20 @@ _local = threading.local()
 
 
 def get_db_path() -> str:
-    """Return the absolute path of the history database.
+    """Return the absolute path of the SQLite history database.
 
     Lives outside the repository by default. ``CAMPUSMATE_HISTORY_DB`` overrides
-    it, which is what the tests use.
+    it, which is what the tests use. PostgreSQL deployments ignore this path;
+    it is still returned so callers have a stable identifier.
     """
 
-    override = os.environ.get("CAMPUSMATE_HISTORY_DB", "").strip()
-    if override:
-        return os.path.abspath(override)
-
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    else:
-        base = os.environ.get(
-            "XDG_DATA_HOME",
-            os.path.join(os.path.expanduser("~"), ".local", "share"),
-        )
-
-    return os.path.join(base, "CampusMate", "campusmate_history.db")
+    return db_backend.default_sqlite_path()
 
 
 def close() -> None:
-    """Close this thread's connection, if any. Safe to call repeatedly."""
+    """Close this thread's connections. Safe to call repeatedly."""
+
+    db_backend.close_sqlite()
 
     connection = getattr(_local, "connection", None)
     if connection is not None:
@@ -171,10 +169,10 @@ def close() -> None:
 
 
 def _connect() -> sqlite3.Connection:
-    """One connection per thread.
+    """Raw SQLite connection, kept for diagnostics and legacy tests.
 
-    Streamlit runs fragments on a background thread pool, so connections must
-    not be shared across threads. WAL keeps concurrent readers from blocking.
+    Application code goes through :func:`_db`, which is owner-scoped and works
+    on either backend. This helper deliberately only ever opens SQLite.
     """
 
     path = get_db_path()
@@ -205,58 +203,23 @@ def _connect() -> sqlite3.Connection:
     return connection
 
 
+def _db(owner_id: Optional[str] = None):
+    """Owner-scoped connection on the active backend."""
+
+    return db_backend.connect(owner_id, sqlite_path=get_db_path())
+
+
 def initialize() -> str:
     """Create the schema if needed. Safe to call repeatedly.
 
-    Every read and write in this module calls ``initialize`` first, and the
-    fragment reaches the read paths several times a second while a response is
-    streaming. Replaying the whole ``CREATE ... IF NOT EXISTS`` script and
-    committing on each of those calls was pure overhead, so the script now runs
-    once per (thread, database).
-
-    The memo is a hint, not a promise: a single cheap probe confirms both
-    tables are still there, so a dropped or half-created schema is rebuilt
-    instead of failing every later call. The memo is also keyed on the resolved
-    path, so pointing ``CAMPUSMATE_HISTORY_DB`` at a different file still builds
-    that file's schema.
+    On SQLite this keeps the per-thread memo the fragment tick relies on. On
+    PostgreSQL it creates tables, indexes, grants, and RLS policies once per
+    process and then probes cheaply.
     """
 
     path = get_db_path()
-
-    if getattr(_local, "schema_ready_for", None) == path:
-        try:
-            _connect().execute(
-                "SELECT (SELECT 1 FROM conversations LIMIT 1), "
-                "(SELECT 1 FROM messages LIMIT 1)"
-            ).fetchall()
-            return path
-        except sqlite3.Error:
-            _local.schema_ready_for = None
-
-    try:
-        connection = _connect()
-        connection.executescript(_SCHEMA)
-        connection.commit()
-        _local.schema_ready_for = path
-    except sqlite3.DatabaseError:
-        # A corrupt file should never take the app down. Move it aside and
-        # rebuild, so the worst case is an empty history rather than a crash.
-        try:
-            if _local.connection is not None:
-                _local.connection.close()
-        except sqlite3.Error:
-            pass
-        _local.connection = None
-        _local.schema_ready_for = None
-        try:
-            os.replace(path, path + ".corrupt")
-        except OSError:
-            pass
-        connection = _connect()
-        connection.executescript(_SCHEMA)
-        connection.commit()
-        _local.schema_ready_for = path
-
+    db_backend.initialize_schema(path)
+    _local.schema_ready_for = path
     return path
 
 
@@ -460,7 +423,6 @@ def _to_backend_shape(message: dict) -> dict:
 # Conversation CRUD
 # ---------------------------------------------------------------------------
 
-
 def create_conversation(
     owner_id: str,
     conversation_id: Optional[str] = None,
@@ -472,16 +434,16 @@ def create_conversation(
     now = _now_ms()
     new_id = conversation_id or uuid.uuid4().hex
 
-    connection = _connect()
-    connection.execute(
-        """
-        INSERT INTO conversations
-            (id, owner_id, title, preview, first_message, created_at, updated_at)
-        VALUES (?, ?, ?, '', '', ?, ?)
-        """,
-        (new_id, owner_id, title, now, now),
-    )
-    connection.commit()
+    with _db(owner_id) as connection:
+        connection.execute(
+            """
+            INSERT INTO conversations
+                (id, owner_id, title, preview, first_message, created_at, updated_at)
+            VALUES (?, ?, ?, '', '', ?, ?)
+            """,
+            (new_id, owner_id, title, now, now),
+        )
+        connection.commit()
 
     return new_id
 
@@ -490,19 +452,20 @@ def list_conversations(owner_id: str, limit: int = DEFAULT_KEEP) -> list[dict]:
     """Return conversation metadata, newest activity first."""
 
     initialize()
-    connection = _connect()
-    rows = connection.execute(
-        """
-        SELECT c.id, c.title, c.preview, c.created_at, c.updated_at,
-               (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id)
-                   AS message_count
-        FROM conversations c
-        WHERE c.owner_id = ?
-        ORDER BY c.updated_at DESC, c.created_at DESC
-        LIMIT ?
-        """,
-        (owner_id, max(1, int(limit))),
-    ).fetchall()
+
+    with _db(owner_id) as connection:
+        rows = connection.execute(
+            """
+            SELECT c.id, c.title, c.preview, c.created_at, c.updated_at,
+                   (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id)
+                       AS message_count
+            FROM conversations c
+            WHERE c.owner_id = ?
+            ORDER BY c.updated_at DESC, c.created_at DESC
+            LIMIT ?
+            """,
+            (owner_id, max(1, int(limit))),
+        ).fetchall()
 
     return [
         {
@@ -524,17 +487,18 @@ def get_conversation(owner_id: str, conversation_id: str) -> Optional[dict]:
         return None
 
     initialize()
-    connection = _connect()
-    row = connection.execute(
-        """
-        SELECT id, title, preview, created_at, updated_at,
-               (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id)
-                   AS message_count
-        FROM conversations c
-        WHERE c.id = ? AND c.owner_id = ?
-        """,
-        (conversation_id, owner_id),
-    ).fetchone()
+
+    with _db(owner_id) as connection:
+        row = connection.execute(
+            """
+            SELECT id, title, preview, created_at, updated_at,
+                   (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id)
+                       AS message_count
+            FROM conversations c
+            WHERE c.id = ? AND c.owner_id = ?
+            """,
+            (conversation_id, owner_id),
+        ).fetchone()
 
     if row is None:
         return None
@@ -560,20 +524,20 @@ def get_messages(owner_id: str, conversation_id: str) -> list[dict]:
         return []
 
     initialize()
-    connection = _connect()
 
     # Ownership is verified in the same query so a conversation belonging to
-    # another owner is never read.
-    rows = connection.execute(
-        """
-        SELECT m.id, m.role, m.content, m.ts, m.kind, m.attachments
-        FROM messages m
-        JOIN conversations c ON c.id = m.conversation_id
-        WHERE m.conversation_id = ? AND c.owner_id = ?
-        ORDER BY m.idx ASC
-        """,
-        (conversation_id, owner_id),
-    ).fetchall()
+    # another owner is never read. PostgreSQL RLS enforces the same rule again.
+    with _db(owner_id) as connection:
+        rows = connection.execute(
+            """
+            SELECT m.id, m.role, m.content, m.ts, m.kind, m.attachments
+            FROM messages m
+            JOIN conversations c ON c.id = m.conversation_id
+            WHERE m.conversation_id = ? AND c.owner_id = ?
+            ORDER BY m.idx ASC
+            """,
+            (conversation_id, owner_id),
+        ).fetchall()
 
     messages: list[dict] = []
     for row in rows:
@@ -608,54 +572,48 @@ def save_messages(owner_id: str, conversation_id: str, messages: Any) -> int:
     initialize()
     cleaned = _sanitize_all(messages)
     now = _now_ms()
-    connection = _connect()
 
-    try:
-        connection.execute("BEGIN IMMEDIATE")
+    with _db(owner_id) as connection:
+        with connection.transaction():
+            owned = connection.execute(
+                "SELECT 1 FROM conversations WHERE id = ? AND owner_id = ?",
+                (conversation_id, owner_id),
+            ).fetchone()
 
-        owned = connection.execute(
-            "SELECT 1 FROM conversations WHERE id = ? AND owner_id = ?",
-            (conversation_id, owner_id),
-        ).fetchone()
+            if owned is None:
+                return 0
 
-        if owned is None:
-            connection.rollback()
-            return 0
+            connection.execute(
+                "DELETE FROM messages WHERE conversation_id = ?",
+                (conversation_id,),
+            )
 
-        connection.execute(
-            "DELETE FROM messages WHERE conversation_id = ?",
-            (conversation_id,),
-        )
-
-        connection.executemany(
-            """
-            INSERT INTO messages
-                (conversation_id, idx, id, role, content, ts, kind, attachments)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                (
-                    conversation_id,
-                    index,
-                    item["id"],
-                    item["role"],
-                    item["content"],
-                    item["ts"],
-                    item["kind"],
-                    json.dumps(item["attachments"], ensure_ascii=False),
+            if cleaned:
+                connection.executemany(
+                    """
+                    INSERT INTO messages
+                        (conversation_id, idx, id, role, content, ts, kind, attachments)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        (
+                            conversation_id,
+                            index,
+                            item["id"],
+                            item["role"],
+                            item["content"],
+                            item["ts"],
+                            item["kind"],
+                            json.dumps(item["attachments"], ensure_ascii=False),
+                        )
+                        for index, item in enumerate(cleaned)
+                    ],
                 )
-                for index, item in enumerate(cleaned)
-            ],
-        )
 
-        connection.execute(
-            "UPDATE conversations SET updated_at = ? WHERE id = ?",
-            (now, conversation_id),
-        )
-        connection.commit()
-    except sqlite3.Error:
-        connection.rollback()
-        raise
+            connection.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (now, conversation_id),
+            )
 
     return len(cleaned)
 
@@ -674,7 +632,6 @@ def update_conversation(
         return False
 
     initialize()
-    connection = _connect()
 
     assignments: list[str] = []
     params: list[Any] = []
@@ -699,15 +656,16 @@ def update_conversation(
 
     params.extend([conversation_id, owner_id])
 
-    result = connection.execute(
-        f"""
-        UPDATE conversations
-        SET {", ".join(assignments)}
-        WHERE id = ? AND owner_id = ?
-        """,
-        params,
-    )
-    connection.commit()
+    with _db(owner_id) as connection:
+        result = connection.execute(
+            f"""
+            UPDATE conversations
+            SET {", ".join(assignments)}
+            WHERE id = ? AND owner_id = ?
+            """,
+            params,
+        )
+        connection.commit()
 
     return result.rowcount > 0
 
@@ -719,23 +677,47 @@ def delete_conversation(owner_id: str, conversation_id: str) -> bool:
         return False
 
     initialize()
-    connection = _connect()
-    result = connection.execute(
-        "DELETE FROM conversations WHERE id = ? AND owner_id = ?",
-        (conversation_id, owner_id),
-    )
-    connection.commit()
+
+    with _db(owner_id) as connection:
+        result = connection.execute(
+            "DELETE FROM conversations WHERE id = ? AND owner_id = ?",
+            (conversation_id, owner_id),
+        )
+        connection.commit()
 
     return result.rowcount > 0
 
 
+def delete_all_conversations(owner_id: str) -> int:
+    """Delete every conversation owned by ``owner_id``. Returns rows removed.
+
+    Only conversations and their cascaded messages are touched. Long-term
+    memories live in a separate table and are deliberately never deleted here.
+    """
+
+    if not owner_id:
+        return 0
+
+    initialize()
+
+    with _db(owner_id) as connection:
+        result = connection.execute(
+            "DELETE FROM conversations WHERE owner_id = ?",
+            (owner_id,),
+        )
+        connection.commit()
+
+    return result.rowcount or 0
+
+
 def conversation_count(owner_id: str) -> int:
     initialize()
-    connection = _connect()
-    row = connection.execute(
-        "SELECT COUNT(*) AS n FROM conversations WHERE owner_id = ?",
-        (owner_id,),
-    ).fetchone()
+
+    with _db(owner_id) as connection:
+        row = connection.execute(
+            "SELECT COUNT(*) AS n FROM conversations WHERE owner_id = ?",
+            (owner_id,),
+        ).fetchone()
 
     return int(row["n"]) if row else 0
 
@@ -743,28 +725,84 @@ def conversation_count(owner_id: str) -> int:
 def prune_conversations(owner_id: str, keep: int = DEFAULT_KEEP) -> int:
     """Keep only the ``keep`` most recent conversations. Returns rows removed.
 
-    A retention hook so an unattended deployment cannot grow without bound.
+    This is an explicit maintenance operation. It is deliberately *not* called
+    from the sidebar refresh path any more: display limits must never become
+    silent data deletion.
     """
 
     if keep <= 0:
         return 0
 
     initialize()
-    connection = _connect()
 
-    result = connection.execute(
-        """
-        DELETE FROM conversations
-        WHERE owner_id = ?
-          AND id NOT IN (
-              SELECT id FROM conversations
-              WHERE owner_id = ?
-              ORDER BY updated_at DESC, created_at DESC
-              LIMIT ?
-          )
-        """,
-        (owner_id, owner_id, keep),
-    )
-    connection.commit()
+    with _db(owner_id) as connection:
+        result = connection.execute(
+            """
+            DELETE FROM conversations
+            WHERE owner_id = ?
+              AND id NOT IN (
+                  SELECT id FROM conversations
+                  WHERE owner_id = ?
+                  ORDER BY updated_at DESC, created_at DESC
+                  LIMIT ?
+              )
+            """,
+            (owner_id, owner_id, keep),
+        )
+        connection.commit()
 
     return result.rowcount or 0
+
+
+def reconcile_legacy(owner_id: str, verified_email: str | None = None) -> dict:
+    """Safely re-home pre-``sub`` history without ever guessing ownership.
+
+    Rules:
+      * Rows stored as ``google:<verified_email>`` are claimed ONLY when the
+        signed-in, verified Google email matches that legacy owner exactly.
+        Never by pattern, never for another account.
+      * Every remaining non-``google:`` (shared/default) owner is moved into a
+        ``quarantine:`` scope so it can never surface in anyone's history.
+        Quarantined rows are preserved in full; nothing is deleted and no id,
+        message, or attachment changes.
+      * Other users' ``google:<other-email>`` rows are left untouched.
+
+    This one operation runs with administrative scope because it must move rows
+    between owners. It only rewrites ``owner_id``; it never reads message bodies
+    and never deletes anything.
+
+    Returns ``{"claimed": n, "quarantined": m}``.
+    """
+
+    initialize()
+
+    claimed = 0
+    quarantined = 0
+
+    legacy_email_owner = (
+        f"google:{verified_email.strip().lower()}"
+        if verified_email and verified_email.strip()
+        else None
+    )
+
+    with _db(None) as connection:
+        if legacy_email_owner and legacy_email_owner != owner_id:
+            result = connection.execute(
+                "UPDATE conversations SET owner_id = ? WHERE owner_id = ?",
+                (owner_id, legacy_email_owner),
+            )
+            claimed = result.rowcount or 0
+
+        result = connection.execute(
+            """
+            UPDATE conversations
+            SET owner_id = 'quarantine:' || owner_id
+            WHERE owner_id NOT LIKE 'google:%'
+              AND owner_id NOT LIKE 'quarantine:%'
+            """
+        )
+        quarantined = result.rowcount or 0
+
+        connection.commit()
+
+    return {"claimed": claimed, "quarantined": quarantined}

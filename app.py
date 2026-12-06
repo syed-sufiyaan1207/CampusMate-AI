@@ -1,5 +1,7 @@
 import streamlit as st
 
+from session_identity import bind_session_owner
+
 # =========================
 # CREATOR ACCESS
 # =========================
@@ -133,20 +135,73 @@ if MAINTENANCE_MODE and not creator_logged_in:
 
     st.stop()
 
+# =========================
+# GOOGLE AUTHENTICATION
+# =========================
 
+if not st.user.is_logged_in:
+    st.title("CampusMate AI")
+    st.write("Sign in with Google to access your personal CampusMate.")
+
+    if st.button("Continue with Google", type="primary"):
+        st.login()
+
+    st.stop()
+
+# Identity is Google's immutable `sub` claim. Email/name are profile data only
+# and may change; `sub` never does, so it is the only safe ownership key.
+user_sub = str(getattr(st.user, "sub", "") or "").strip()
+user_email = str(getattr(st.user, "email", "") or "").strip().lower()
+user_name = str(getattr(st.user, "name", "") or "").strip()
+
+if not user_sub:
+    st.error(
+        "Unable to identify your Google account (missing subject claim). "
+        "Please sign out and sign in again."
+    )
+    st.stop()
+
+# OIDC `email_verified` is normally a bool, but some providers serialize it as
+# a string. Treat only an explicit truthy value as verified so a literal
+# "false" can never authorize a legacy-history claim.
+_email_verified_claim = getattr(st.user, "email_verified", False)
+if isinstance(_email_verified_claim, str):
+    _email_verified = _email_verified_claim.strip().lower() in {
+        "true",
+        "1",
+        "yes",
+    }
+else:
+    _email_verified = bool(_email_verified_claim)
+
+# Per-user isolation scope. Never fall back to a shared/server-wide identity.
+# Switching accounts in a reused session clears every user-scoped key first, so
+# a previous identity's transcript, pointer, stream, quiz, or voice state can
+# never be read by the new one.
+bind_session_owner(st.session_state, f"google:{user_sub}")
+st.session_state.user_email = user_email
+st.session_state.email_verified = _email_verified
+st.session_state.user_name = (
+    user_name or user_email.split("@")[0] or "CampusMate user"
+)
 # =========================
 # NORMAL CAMPUSMATE APP
 # =========================
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from queue import Empty, Queue
 from io import BytesIO
 import base64
+import json
 import os
 import time
 import uuid
+import urllib.error
+import urllib.request
 
 import conversation_store
+import memory_store
 from backend import MODEL_NAMES, client, stream_gemini_response
 from memory_store import add_memory
 from memory_commands import detect_memory_command, execute_memory_command
@@ -156,6 +211,64 @@ try:
 except ImportError:
     PdfReader = None
 from campusmate_ui import campusmate_ui
+
+
+def _create_realtime_client_secret() -> str | None:
+    """Mint a short-lived Gemini Live ephemeral token.
+
+    The long-lived Gemini API key stays on the Streamlit server. The browser
+    receives only a single-use token that expires quickly, then connects
+    directly to Gemini Live over WebSocket for low-latency audio.
+    """
+    api_key = str(
+        st.secrets.get("GEMINI_API_KEY", "")
+        or os.environ.get("GEMINI_API_KEY", "")
+    ).strip()
+    if not api_key:
+        return None
+
+    now = datetime.now(timezone.utc)
+    payload = json.dumps({
+        "uses": 1,
+        "expireTime": (now + timedelta(minutes=30)).isoformat().replace("+00:00", "Z"),
+        "newSessionExpireTime": (now + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        # REST field name for the locked Live configuration. The Python and JS
+        # SDKs call this `live_connect_constraints`, but the wire format is
+        # `bidiGenerateContentSetup`; sending the SDK spelling here is rejected
+        # with "Unknown name liveConnectConstraints".
+        "bidiGenerateContentSetup": {
+            "model": "models/gemini-3.8-live",
+            "sessionResumption": {},
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+            },
+        },
+    }).encode("utf-8")
+
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+        data=payload,
+        method="POST",
+        headers={
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        return str(body.get("name") or "").strip() or None
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            detail = str(exc)
+        st.session_state.voice_client_secret_error = f"Gemini token request failed ({exc.code}): {detail}"
+        return None
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        st.session_state.voice_client_secret_error = f"Gemini token request failed: {exc}"
+        return None
 
 st.set_page_config(
     page_title="CampusMate AI",
@@ -291,69 +404,9 @@ if "last_processed_request_id" not in st.session_state:
 # lives in the SQLite store; the keys below are just this session's pointer
 # into it.
 
-def _resolve_owner_id() -> str:
-    """Return a stable, server-side owner scope for this deployment.
-
-    Why not a per-session random id: a browser refresh starts a *new* Streamlit
-    session, so a session-scoped id would orphan every previously saved
-    conversation and make the core promise of V3 - history survives a refresh -
-    false. Why not a browser-stored id either: that would be client-controlled
-    and trivially forgeable, i.e. fake authentication.
-
-    So the id is generated once on the server and persisted next to the
-    database, outside the repository. It scopes rows to this installation. It
-    is explicitly NOT a cross-device identity, and it is not used to
-    authenticate anything.
-
-    When real authentication lands, replace the body of this function with
-    ``st.user.email`` (or a stable user id). The stored rows need no migration:
-    they are already keyed by whatever this returns, so the only change is that
-    a future multi-user deployment gets one scope per user instead of one per
-    installation.
-    """
-
-    configured = str(
-        os.environ.get("CAMPUSMATE_OWNER_ID", "")
-    ).strip()
-    if configured:
-        return configured
-
-    path = os.path.join(
-        os.path.dirname(conversation_store.get_db_path()),
-        "owner_id",
-    )
-
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            existing = handle.read().strip()
-            if existing:
-                return existing
-    except OSError:
-        pass
-
-    generated = uuid.uuid4().hex
-
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        # Exclusive create: if another session won the race, adopt its value
-        # so both sessions converge on a single scope.
-        with open(path, "x", encoding="utf-8") as handle:
-            handle.write(generated)
-        return generated
-    except FileExistsError:
-        try:
-            with open(path, "r", encoding="utf-8") as handle:
-                return handle.read().strip() or generated
-        except OSError:
-            return generated
-    except OSError:
-        # A read-only install still works; history just will not survive a
-        # restart on this machine.
-        return generated
-
-
-if "owner_id" not in st.session_state:
-    st.session_state.owner_id = _resolve_owner_id()
+# Identity is established by the Google auth gate above and stored in
+# st.session_state.owner_id. There is deliberately no installation-wide
+# fallback: an unauthenticated request must never resolve to a shared scope.
 
 if "conversations" not in st.session_state:
     st.session_state.conversations = []
@@ -376,6 +429,12 @@ if "quiz_internal_ids" not in st.session_state:
 
 if "restore_error" not in st.session_state:
     st.session_state.restore_error = None
+
+if "voice_client_secret" not in st.session_state:
+    st.session_state.voice_client_secret = None
+
+if "voice_request_id" not in st.session_state:
+    st.session_state.voice_request_id = None
 
 
 def _owner() -> str:
@@ -403,19 +462,48 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _reconcile_legacy_history() -> None:
+    """One-time, exact-match-only re-homing of pre-``sub`` history.
+
+    A signed-in Google user may claim rows stored under the older
+    ``google:<email>`` owner *only* when the verified email matches exactly.
+    Every other legacy (shared/default) scope is quarantined so it can never
+    surface in anyone's history. Ambiguous history is never merged into the
+    signed-in account, and nothing is deleted.
+    """
+
+    if st.session_state.get("legacy_reconciled"):
+        return
+
+    st.session_state.legacy_reconciled = True
+
+    owner = _owner()
+    email = st.session_state.get("user_email") or None
+
+    if not st.session_state.get("email_verified"):
+        email = None
+
+    try:
+        conversation_store.reconcile_legacy(owner, email)
+        memory_store.reconcile_legacy(owner, email)
+    except Exception:
+        # History reconciliation must never block chat.
+        pass
+
+
 def _refresh_conversations() -> None:
     """Reload sidebar metadata from the store.
 
-    Pruning happens *before* the list is read. The other order would let the
-    sidebar keep showing a conversation that was just deleted for the length of
-    one tick, which is visible as a row that refuses to open.
+    Display limits and retention are deliberately separate. The sidebar only
+    renders a recent slice, but nothing is deleted here: an earlier version
+    pruned to ``DEFAULT_KEEP`` on every refresh, which could permanently drop
+    legacy history beyond the cap. Retention is now an explicit maintenance
+    operation (``conversation_store.prune_conversations``) and is never called
+    from a render path.
     """
 
     owner = _owner()
 
-    conversation_store.prune_conversations(
-        owner, conversation_store.DEFAULT_KEEP
-    )
     st.session_state.conversations = conversation_store.list_conversations(
         owner, limit=conversation_store.SIDEBAR_LIMIT
     )
@@ -661,6 +749,28 @@ def _delete_conversation(conversation_id: str) -> bool:
     return True
 
 
+def _delete_all_conversations() -> int:
+    """Delete every conversation for the signed-in owner.
+
+    Long-term memories are stored in a different table and are intentionally
+    untouched. The active transcript and stream state are reset so the UI opens
+    a clean chat immediately.
+    """
+
+    if _is_streaming():
+        return 0
+
+    removed = conversation_store.delete_all_conversations(_owner())
+
+    st.session_state.messages = []
+    st.session_state.active_conversation_id = None
+    st.session_state.quiz_internal_ids = set()
+    _reset_stream_state()
+    _refresh_conversations()
+
+    return removed
+
+
 def extract_uploaded_file(file_name, file_data):
     """Extract text from a browser-uploaded PDF or TXT file."""
 
@@ -704,18 +814,28 @@ def campusmate_chat():
 
     result = campusmate_ui(
         messages=st.session_state.messages,
-        profile_name="Sufi",
-        college="M.S. Ramaiah",
-        model_name="gemini-3.1-flash-lite",
+        profile_name=st.session_state.get("user_name") or "CampusMate user",
+        college=st.secrets.get("PROFILE_COLLEGE", ""),
+        model_name=MODEL_NAMES[0],
         conversations=st.session_state.conversations,
         active_conversation_id=st.session_state.active_conversation_id,
         pending=st.session_state.pending,
+        voice_client_secret=st.session_state.voice_client_secret,
+        voice_request_id=st.session_state.voice_request_id,
     )
 
     def trigger(name):
         return getattr(result, name, None) if result else None
 
     submitted = trigger("submitted_prompt")
+    voice_requested = trigger("voice_session_requested")
+
+    if voice_requested:
+        request_id = (voice_requested or {}).get("id")
+        st.session_state.voice_client_secret_error = None
+        secret = _create_realtime_client_secret()
+        st.session_state.voice_client_secret = secret
+        st.session_state.voice_request_id = request_id
 
     # Two separate quiz reports, and the distinction is the whole point.
     #
@@ -779,11 +899,17 @@ def campusmate_chat():
     open_requested = trigger("open_conversation")
     delete_requested = trigger("delete_conversation")
     clear_requested = trigger("clear_requested")
+    clear_all_requested = trigger("clear_all_conversations")
 
     lifecycle_blocked = _is_streaming()
     quiz_live = any(
         (payload or {}).get("quizActive")
-        for payload in (new_requested, open_requested, delete_requested)
+        for payload in (
+            new_requested,
+            open_requested,
+            delete_requested,
+            clear_all_requested,
+        )
     )
 
     if not lifecycle_blocked and not quiz_live:
@@ -804,6 +930,11 @@ def campusmate_chat():
             _delete_conversation(
                 st.session_state.active_conversation_id or ""
             )
+
+        # "Delete all" removes every conversation for this owner only. It is
+        # confirmed in the UI and never touches long-term memories.
+        if clear_all_requested:
+            _delete_all_conversations()
 
     if submitted and (submitted.get("text") or submitted_file):
         request_id = submitted.get("id")
@@ -941,21 +1072,21 @@ def campusmate_chat():
 
 
 conversation_store.initialize()
+_reconcile_legacy_history()
 _refresh_conversations()
 
-if not st.session_state.get("history_restored"):
-    st.session_state.history_restored = True
-    try:
-        # A browser refresh creates a new Streamlit session, so the pointer
-        # into the store has to be re-established. Resume the most recently
-        # updated conversation so a refresh does not appear to lose the chat.
-        # A first-time visitor with no history still gets the welcome screen.
-        existing = st.session_state.conversations
-        if existing:
-            _open_conversation(existing[0]["id"])
-    except Exception:
-        # History is a convenience: never let it block the chat itself.
-        st.session_state.restore_error = True
+# A new browser/device session always starts on a fresh, empty active chat.
+# The account's history is still listed in the sidebar and opens on demand;
+# nothing is auto-opened, so another session's chat can never appear to leak
+# into this one.
 
 campusmate_chat()
+
+with st.sidebar:
+    st.caption(st.session_state.get("user_email", ""))
+    if st.button("Sign out", key="campusmate_sign_out"):
+        # Drop user-scoped state before leaving, so a blocked or slow provider
+        # logout can never leave the transcript visible to the next account.
+        st.session_state.clear()
+        st.logout()
 

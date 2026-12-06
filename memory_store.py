@@ -13,6 +13,7 @@ import time
 import uuid
 
 import conversation_store
+import db_backend
 
 
 __all__ = [
@@ -23,6 +24,7 @@ __all__ = [
     "update_memory",
     "delete_memory",
     "clear_memories",
+    "reconcile_legacy",
 ]
 
 
@@ -71,37 +73,17 @@ def initialize() -> str:
     """Create the memory table if it does not already exist."""
 
     path = conversation_store.get_db_path()
-
-    connection = sqlite3.connect(
-        path,
-        timeout=10.0,
-        check_same_thread=False,
-    )
-
-    try:
-        connection.executescript(_SCHEMA)
-        connection.commit()
-    finally:
-        connection.close()
-
+    db_backend.initialize_schema(path)
     return path
 
 
-def _connect() -> sqlite3.Connection:
-    """Open a short-lived connection to the existing CampusMate database."""
+def _db(owner_id: str | None = None):
+    """Owner-scoped connection on the active backend."""
 
-    path = conversation_store.get_db_path()
-
-    connection = sqlite3.connect(
-        path,
-        timeout=10.0,
-        check_same_thread=False,
+    return db_backend.connect(
+        owner_id,
+        sqlite_path=conversation_store.get_db_path(),
     )
-
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-
-    return connection
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +124,6 @@ def _clean_source(source) -> str:
 
 # ---------------------------------------------------------------------------
 # CRUD
-# ---------------------------------------------------------------------------
 
 def add_memory(
     owner_id: str,
@@ -170,9 +151,7 @@ def add_memory(
 
     initialize()
 
-    connection = _connect()
-
-    try:
+    with _db(owner_id) as connection:
         connection.execute(
             """
             INSERT INTO memories
@@ -189,10 +168,7 @@ def add_memory(
                 now,
             ),
         )
-
         connection.commit()
-    finally:
-        connection.close()
 
     return memory_id
 
@@ -211,9 +187,7 @@ def list_memories(
 
     initialize()
 
-    connection = _connect()
-
-    try:
+    with _db(owner_id) as connection:
         if category:
             category = _clean_category(category)
 
@@ -238,8 +212,6 @@ def list_memories(
                 """,
                 (owner_id, max(1, int(limit))),
             ).fetchall()
-    finally:
-        connection.close()
 
     return [
         {
@@ -268,9 +240,7 @@ def get_memory(
 
     initialize()
 
-    connection = _connect()
-
-    try:
+    with _db(owner_id) as connection:
         row = connection.execute(
             """
             SELECT id, category, content, source, created_at, updated_at
@@ -279,8 +249,6 @@ def get_memory(
             """,
             (memory_id, owner_id),
         ).fetchone()
-    finally:
-        connection.close()
 
     if row is None:
         return None
@@ -335,9 +303,7 @@ def update_memory(
 
     initialize()
 
-    connection = _connect()
-
-    try:
+    with _db(owner_id) as connection:
         result = connection.execute(
             f"""
             UPDATE memories
@@ -346,12 +312,9 @@ def update_memory(
             """,
             params,
         )
-
         connection.commit()
 
-        return result.rowcount > 0
-    finally:
-        connection.close()
+    return result.rowcount > 0
 
 
 def delete_memory(
@@ -368,9 +331,7 @@ def delete_memory(
 
     initialize()
 
-    connection = _connect()
-
-    try:
+    with _db(owner_id) as connection:
         result = connection.execute(
             """
             DELETE FROM memories
@@ -378,12 +339,9 @@ def delete_memory(
             """,
             (memory_id, owner_id),
         )
-
         connection.commit()
 
-        return result.rowcount > 0
-    finally:
-        connection.close()
+    return result.rowcount > 0
 
 
 def clear_memories(owner_id: str) -> int:
@@ -396,9 +354,7 @@ def clear_memories(owner_id: str) -> int:
 
     initialize()
 
-    connection = _connect()
-
-    try:
+    with _db(owner_id) as connection:
         result = connection.execute(
             """
             DELETE FROM memories
@@ -406,9 +362,53 @@ def clear_memories(owner_id: str) -> int:
             """,
             (owner_id,),
         )
+        connection.commit()
+
+    return result.rowcount or 0
+
+
+def reconcile_legacy(owner_id: str, verified_email: str | None = None) -> dict:
+    """Memory analogue of ``conversation_store.reconcile_legacy``.
+
+    Exact verified-email match is claimed; shared/default scopes are moved to
+    ``quarantine:``; other users are untouched. Nothing is deleted. This runs
+    with administrative scope because it must move rows between owners.
+    """
+
+    owner_id = _clean_text(owner_id)
+
+    if not owner_id:
+        return {"claimed": 0, "quarantined": 0}
+
+    initialize()
+
+    claimed = 0
+    quarantined = 0
+
+    legacy_email_owner = (
+        f"google:{verified_email.strip().lower()}"
+        if verified_email and verified_email.strip()
+        else None
+    )
+
+    with _db(None) as connection:
+        if legacy_email_owner and legacy_email_owner != owner_id:
+            result = connection.execute(
+                "UPDATE memories SET owner_id = ? WHERE owner_id = ?",
+                (owner_id, legacy_email_owner),
+            )
+            claimed = result.rowcount or 0
+
+        result = connection.execute(
+            """
+            UPDATE memories
+            SET owner_id = 'quarantine:' || owner_id
+            WHERE owner_id NOT LIKE 'google:%'
+              AND owner_id NOT LIKE 'quarantine:%'
+            """
+        )
+        quarantined = result.rowcount or 0
 
         connection.commit()
 
-        return result.rowcount
-    finally:
-        connection.close()
+    return {"claimed": claimed, "quarantined": quarantined}

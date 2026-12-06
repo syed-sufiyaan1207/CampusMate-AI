@@ -67,10 +67,19 @@ export function useConversations({
     [locked, quizActive, setTriggerValue]
   )
 
+  const clearAllConversations = useCallback(() => {
+    if (locked) return
+    setTriggerValue("clear_all_conversations", {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      quizActive,
+    })
+  }, [locked, quizActive, setTriggerValue])
+
   return {
     visibleConversations: visible,
     openConversation,
     startNewConversation,
     deleteConversation,
+    clearAllConversations,
   }
 }

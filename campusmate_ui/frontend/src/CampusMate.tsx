@@ -13,6 +13,7 @@ import {
   Image,
   ListChecks,
   Menu,
+  Mic,
   Moon,
   PanelLeft,
   PenLine,
@@ -23,6 +24,8 @@ import {
   Settings2,
   Sparkles,
   Sun,
+  Volume2,
+  VolumeX,
   Trash2,
   X,
   Zap,
@@ -81,11 +84,13 @@ export type CampusMateStateShape = {
   new_conversation: { id: string; quizActive: boolean } | null
   open_conversation: { id: string; quizActive: boolean } | null
   delete_conversation: { id: string; quizActive: boolean } | null
+  clear_all_conversations: { id: string; quizActive: boolean } | null
   persist_signal: {
     id: string
     quizInternalIndices: number[]
   } | null
   quiz_context: { id: string; baselines: number[] } | null
+  voice_session_requested: { id: string } | null
 }
 
 export type CampusMateDataShape = {
@@ -96,6 +101,8 @@ export type CampusMateDataShape = {
   conversations: ConversationSummary[]
   activeConversationId: string | null
   pending: boolean
+  voiceClientSecret: string | null
+  voiceRequestId: string | null
 }
 
 export type CampusMateProps = Pick<
@@ -361,6 +368,55 @@ function renderMarkdown(text: string) {
   return node
 }
 
+function pcm16ToBase64(input: Float32Array, inputSampleRate: number) {
+  const targetRate = 16000
+  const ratio = inputSampleRate / targetRate
+  const outputLength = Math.max(1, Math.round(input.length / ratio))
+  const output = new Int16Array(outputLength)
+
+  for (let i = 0; i < outputLength; i += 1) {
+    const sourceIndex = Math.min(input.length - 1, Math.floor(i * ratio))
+    const sample = Math.max(-1, Math.min(1, input[sourceIndex] || 0))
+    output[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff
+  }
+
+  const bytes = new Uint8Array(output.buffer)
+  let binary = ""
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
+  }
+  return btoa(binary)
+}
+
+function base64ToBytes(base64: string) {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
+function clearVoicePlayback(
+  context: AudioContext | null,
+  sources: Set<AudioBufferSourceNode>,
+) {
+  for (const source of sources) {
+    try {
+      source.stop()
+    } catch {}
+    try {
+      source.disconnect()
+    } catch {}
+  }
+  sources.clear()
+  if (context) {
+    context.suspend().catch(() => {})
+    context.resume().catch(() => {})
+  }
+}
+
 const CampusMate = ({
   messages,
   profileName,
@@ -369,10 +425,12 @@ const CampusMate = ({
   conversations,
   activeConversationId,
   pending,
+  voiceClientSecret,
+  voiceRequestId,
   setStateValue,
   setTriggerValue,
 }: CampusMateProps) => {
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [theme, setTheme] = useState<"light" | "dark">("dark")
   const [input, setInput] = useState("")
   const [attachedFile, setAttachedFile] = useState<{
@@ -394,8 +452,24 @@ const CampusMate = ({
     "Learn" | "Practice" | "Quiz" | "Revise" | null
   >(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
+  const [readAloudIndex, setReadAloudIndex] = useState<number | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [voiceModeOpen, setVoiceModeOpen] = useState(false)
+  const [voiceStatus, setVoiceStatus] = useState<"idle" | "connecting" | "listening" | "thinking" | "speaking">("idle")
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const voiceSocketRef = useRef<WebSocket | null>(null)
+  const voiceSetupCompleteRef = useRef(false)
+  const voiceReadyForMicRef = useRef(false)
+  const voiceStreamRef = useRef<MediaStream | null>(null)
+  const voiceInputContextRef = useRef<AudioContext | null>(null)
+  const voiceProcessorRef = useRef<ScriptProcessorNode | null>(null)
+  const voicePlaybackContextRef = useRef<AudioContext | null>(null)
+  const voicePlaybackSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set())
+  const voicePlaybackCursorRef = useRef(0)
+  const voiceConnectRequestRef = useRef<string | null>(null)
+  const voiceSecretRef = useRef<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const bottomRef = useRef<HTMLDivElement>(null)
   const composerInputRef = useRef<HTMLTextAreaElement>(null)
@@ -407,6 +481,8 @@ const CampusMate = ({
   )
 
   activeConversationIdRef.current = activeConversationId
+
+
 
   /**
    * `pending` is the server's explicit signal that this conversation is
@@ -526,6 +602,328 @@ const CampusMate = ({
     reader.readAsDataURL(file)
   }
 
+  const stopVoiceMode = () => {
+    try {
+      voiceSocketRef.current?.close(1000, "user stopped")
+    } catch {}
+
+    try {
+      voiceProcessorRef.current?.disconnect()
+    } catch {}
+
+    voiceProcessorRef.current = null
+    voiceSocketRef.current = null
+
+    voiceStreamRef.current?.getTracks().forEach((track) => track.stop())
+    voiceStreamRef.current = null
+
+    try {
+      voiceInputContextRef.current?.close()
+    } catch {}
+    voiceInputContextRef.current = null
+
+    clearVoicePlayback(
+      voicePlaybackContextRef.current,
+      voicePlaybackSourcesRef.current,
+    )
+    try {
+      voicePlaybackContextRef.current?.close()
+    } catch {}
+    voicePlaybackContextRef.current = null
+    voicePlaybackCursorRef.current = 0
+
+    voiceSecretRef.current = null
+    voiceReadyForMicRef.current = false
+    voiceConnectRequestRef.current = null
+
+    setVoiceModeOpen(false)
+    setVoiceStatus("idle")
+    setVoiceError(null)
+  }
+
+  const requestVoiceMode = () => {
+    if (isProcessing || voiceModeOpen) return
+    setAttachmentMenuOpen(false)
+    setVoiceError(null)
+    setVoiceStatus("connecting")
+
+    // Create/resume the playback context directly from the tap/click. This is
+    // important on iOS, where Web Audio can otherwise be blocked by autoplay
+    // policy when the connection finishes asynchronously.
+    try {
+      const playback = new AudioContext({ sampleRate: 24000 })
+      voicePlaybackContextRef.current = playback
+      void playback.resume()
+    } catch {
+      // The connection will surface a useful error if audio cannot start.
+    }
+
+    setVoiceModeOpen(true)
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    voiceConnectRequestRef.current = requestId
+    setTriggerValue("voice_session_requested", { id: requestId })
+  }
+
+  useEffect(() => {
+    if (!voiceModeOpen) return
+    if (voiceConnectRequestRef.current !== voiceRequestId) return
+
+    if (!voiceClientSecret) {
+      const timeout = window.setTimeout(() => {
+        if (voiceConnectRequestRef.current === voiceRequestId) {
+          setVoiceError("Gemini Live could not be started. Please try Voice Mode again.")
+          setVoiceStatus("idle")
+        }
+      }, 8000)
+      return () => window.clearTimeout(timeout)
+    }
+
+    if (voiceSecretRef.current === voiceClientSecret) return
+
+    let cancelled = false
+
+    const connect = async () => {
+      try {
+        voiceSecretRef.current = voiceClientSecret
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        })
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
+        voiceStreamRef.current = stream
+
+        const playback = voicePlaybackContextRef.current ?? new AudioContext({ sampleRate: 24000 })
+        voicePlaybackContextRef.current = playback
+        await playback.resume()
+
+        const socket = new WebSocket(
+          `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(voiceClientSecret)}`,
+        )
+        voiceSocketRef.current = socket
+
+        socket.onopen = () => {
+          if (cancelled) return
+
+          voiceSetupCompleteRef.current = false
+          voiceReadyForMicRef.current = false
+
+          socket.send(JSON.stringify({
+            setup: {
+              model: "models/gemini-3.8-live",
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: "Kore",
+                    },
+                  },
+                },
+              },
+              systemInstruction: {
+                parts: [{
+                  text: `You are CampusMate AI, a friendly college study buddy for ${profileName} at ${college}. Speak naturally, warmly, and concisely. Help with studying, programming, AI/ML, projects, exams, and college questions. This is a live voice conversation. Answer directly instead of describing what you would say. Do not mention internal system details or API details.`,
+                }],
+              },
+              inputAudioTranscription: {},
+              outputAudioTranscription: {},
+              realtimeInputConfig: {
+                automaticActivityDetection: {
+                  disabled: false,
+                  prefixPaddingMs: 120,
+                  silenceDurationMs: 650,
+                },
+              },
+            },
+          }))
+        }
+
+        socket.onmessage = (event) => {
+          try {
+            const message = JSON.parse(event.data)
+
+            if (message.setupComplete) {
+              voiceSetupCompleteRef.current = true
+              setVoiceStatus("thinking")
+
+              // Use an explicit clientContent turn for the bootstrap.
+              // realtimeInput is a continuous stream and does not explicitly
+              // end the turn; waiting for turnComplete there can deadlock the
+              // session before the microphone is enabled.
+              voiceSocketRef.current?.send(JSON.stringify({
+                clientContent: {
+                  turns: [{
+                    role: "user",
+                    parts: [{
+                      text: "Say a brief friendly hello to the user.",
+                    }],
+                  }],
+                  turnComplete: true,
+                },
+              }))
+              return
+            }
+
+            const serverContent = message.serverContent
+
+            if (serverContent?.interrupted) {
+              clearVoicePlayback(
+                voicePlaybackContextRef.current,
+                voicePlaybackSourcesRef.current,
+              )
+              voicePlaybackCursorRef.current = 0
+              setVoiceStatus("listening")
+              return
+            }
+
+            if (serverContent?.modelTurn?.parts) {
+              for (const part of serverContent.modelTurn.parts) {
+                const audioData = part?.inlineData?.data
+                if (!audioData) continue
+
+                const bytes = base64ToBytes(audioData)
+                const sampleCount = Math.floor(bytes.byteLength / 2)
+                if (sampleCount <= 0) continue
+
+                const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2)
+                const audioBuffer = voicePlaybackContextRef.current?.createBuffer(
+                  1,
+                  sampleCount,
+                  24000,
+                )
+                if (!audioBuffer) continue
+
+                const channelData = audioBuffer.getChannelData(0)
+                for (let i = 0; i < sampleCount; i += 1) {
+                  channelData[i] = view.getInt16(i * 2, true) / 32768
+                }
+
+                const playbackContext = voicePlaybackContextRef.current
+                if (!playbackContext) continue
+
+                const source = playbackContext.createBufferSource()
+                source.buffer = audioBuffer
+                source.connect(playbackContext.destination)
+                voicePlaybackSourcesRef.current.add(source)
+
+                const now = playbackContext.currentTime
+                const startAt = Math.max(now + 0.02, voicePlaybackCursorRef.current)
+                source.start(startAt)
+                voicePlaybackCursorRef.current = startAt + audioBuffer.duration
+                setVoiceStatus("speaking")
+
+                source.onended = () => {
+                  voicePlaybackSourcesRef.current.delete(source)
+                  try {
+                    source.disconnect()
+                  } catch {}
+                }
+              }
+            }
+
+            if (serverContent?.inputTranscription) {
+              setVoiceStatus("thinking")
+            }
+
+            if (serverContent?.turnComplete) {
+              voiceReadyForMicRef.current = true
+              setVoiceStatus("listening")
+            }
+
+            if (message.setupComplete) {
+              setVoiceStatus("listening")
+            }
+
+            if (message.error) {
+              setVoiceError(
+                message.error.message || "Gemini Live returned an error.",
+              )
+              setVoiceStatus("idle")
+            }
+          } catch {
+            // Ignore malformed frames; the socket close handler reports real errors.
+          }
+        }
+
+        socket.onerror = (event) => {
+          if (cancelled) return
+          console.error("CampusMate Gemini Live WebSocket error:", event)
+          setVoiceError("Gemini Live WebSocket error. Open Chrome DevTools → Console for the exact error.")
+          setVoiceStatus("idle")
+        }
+
+        socket.onclose = (event) => {
+          if (cancelled) return
+          console.warn("CampusMate Gemini Live WebSocket closed:", event.code, event.reason)
+          if (event.code !== 1000) {
+            setVoiceError(
+              event.reason || `Gemini Live connection closed (${event.code}).`,
+            )
+            setVoiceStatus("idle")
+          }
+        }
+
+        const inputContext = new AudioContext()
+        voiceInputContextRef.current = inputContext
+        await inputContext.resume()
+
+        const source = inputContext.createMediaStreamSource(stream)
+        const processor = inputContext.createScriptProcessor(4096, 1, 1)
+        const silentGain = inputContext.createGain()
+        silentGain.gain.value = 0
+
+        processor.onaudioprocess = (audioEvent) => {
+          const currentSocket = voiceSocketRef.current
+          if (
+            !voiceSetupCompleteRef.current ||
+            !voiceReadyForMicRef.current ||
+            !currentSocket ||
+            currentSocket.readyState !== WebSocket.OPEN
+          ) return
+
+          const inputData = audioEvent.inputBuffer.getChannelData(0)
+          const pcmBase64 = pcm16ToBase64(inputData, inputContext.sampleRate)
+
+          currentSocket.send(JSON.stringify({
+            realtimeInput: {
+              audio: {
+                data: pcmBase64,
+                mimeType: "audio/pcm;rate=16000",
+              },
+            },
+          }))
+        }
+
+        source.connect(processor)
+        processor.connect(silentGain)
+        silentGain.connect(inputContext.destination)
+        voiceProcessorRef.current = processor
+      } catch (error) {
+        if (cancelled) return
+        console.error("CampusMate Gemini Live voice error:", error)
+        setVoiceError(
+          error instanceof Error
+            ? error.message
+            : "Voice Mode could not start.",
+        )
+        setVoiceStatus("idle")
+      }
+    }
+
+    void connect()
+
+    return () => {
+      cancelled = true
+    }
+  }, [voiceClientSecret, voiceModeOpen, voiceRequestId, profileName, college])
+
   const sendPrompt = (prompt: string) => {
     const text = prompt.trim()
 
@@ -601,6 +999,7 @@ const CampusMate = ({
     openConversation,
     startNewConversation,
     deleteConversation,
+    clearAllConversations,
   } = useConversations({
     conversations,
     activeConversationId,
@@ -824,6 +1223,21 @@ const CampusMate = ({
     )
   }
 
+  /**
+   * Delete every conversation for the signed-in account.
+   *
+   * Confirmed in the sidebar. Long-term memories are intentionally unaffected;
+   * the trigger only reaches the conversation store.
+   */
+  const clearAllChats = () => {
+    setInput("")
+    setSearch("")
+    setMode(null)
+    setAttachedFile(null)
+    quiz.clearRequests()
+    clearAllConversations()
+  }
+
   const copyText = async (text: string, index: number) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -833,6 +1247,84 @@ const CampusMate = ({
     } catch {
       setCopiedIndex(null)
     }
+  }
+
+  const stopReadAloud = () => {
+    window.speechSynthesis.cancel()
+    window.speechSynthesis.resume()
+    setReadAloudIndex(null)
+  }
+
+  const readAloud = (text: string, index: number) => {
+    if (!("speechSynthesis" in window)) {
+      window.alert("Read Aloud is not supported in this browser.")
+      return
+    }
+
+    if (readAloudIndex === index) {
+      stopReadAloud()
+      return
+    }
+
+    window.speechSynthesis.cancel()
+    window.speechSynthesis.resume()
+
+    const spoken = text
+      .replace(/```[\s\S]*?```/g, " Code block omitted. ")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\$\$[\s\S]*?\$\$/g, " mathematical expression ")
+      .replace(/\\\[[\s\S]*?\\\]/g, " mathematical expression ")
+      .replace(/\\\([\s\S]*?\\\)/g, " mathematical expression ")
+      .replace(/\$[^$]+\$/g, " mathematical expression ")
+      .replace(/\*\*(.*?)\*\*/g, "$1")
+      .replace(/\*(.*?)\*/g, "$1")
+      .replace(/^#{1,6}\s+/gm, "")
+      .replace(/^\s*[-*]\s+/gm, "")
+      .replace(/^\s*\d+\.\s+/gm, "")
+      .replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u20E3]/gu, " ")
+      .replace(/([A-Za-z])\1{2,}/g, "$1")
+      .replace(/([!?.,])\1+/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim()
+
+    if (!spoken) return
+
+    const utterance = new SpeechSynthesisUtterance(spoken)
+    const voices = window.speechSynthesis.getVoices()
+
+    const preferredVoice =
+      voices.find((voice) => /Aria.*Natural/i.test(voice.name)) ||
+      voices.find((voice) => /Jenny.*Natural/i.test(voice.name)) ||
+      voices.find((voice) => /Ava.*Natural/i.test(voice.name)) ||
+      voices.find((voice) => /Microsoft.*Aria/i.test(voice.name)) ||
+      voices.find((voice) => /Microsoft.*Jenny/i.test(voice.name)) ||
+      voices.find((voice) => /Microsoft.*Ava/i.test(voice.name)) ||
+      voices.find((voice) => /Google US English/i.test(voice.name)) ||
+      voices.find((voice) => /^en[-_]US/i.test(voice.lang)) ||
+      voices.find((voice) => /^en[-_]/i.test(voice.lang))
+
+    if (preferredVoice) {
+      utterance.voice = preferredVoice
+    }
+
+    utterance.rate = 0.90
+    utterance.pitch = 1.08
+    utterance.volume = 0.85
+
+    utterance.onstart = () => {
+      setReadAloudIndex(index)
+    }
+
+    utterance.onend = () => {
+      setReadAloudIndex(null)
+    }
+
+    utterance.onerror = () => {
+      setReadAloudIndex(null)
+    }
+
+    setReadAloudIndex(index)
+    window.speechSynthesis.speak(utterance)
   }
 
   const regenerate = (index: number) => {
@@ -933,8 +1425,234 @@ const CampusMate = ({
     setStateValue("theme", next)
   }
 
+  useEffect(() => {
+    return () => {
+      window.speechSynthesis.cancel()
+    }
+  }, [])
+
   return (
     <div className={cn("campusmate-shell", theme)}>
+      <style>{`
+        /* CampusMate polish pass: restrained, product-like, not over-designed. */
+        .campusmate-shell {
+          --cm-accent: #8b5cf6;
+          --cm-accent-soft: rgba(139, 92, 246, .12);
+          --cm-drawer: rgba(13, 13, 18, .985);
+          --cm-drawer-border: rgba(255,255,255,.09);
+        }
+
+        .campusmate-shell .sidebar-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 49;
+          border: 0;
+          padding: 0;
+          background: rgba(0,0,0,.42);
+          backdrop-filter: blur(3px);
+          cursor: pointer;
+        }
+
+        .campusmate-shell .sidebar {
+          position: fixed !important;
+          inset: 0 auto 0 0;
+          z-index: 50;
+          width: min(330px, 88vw) !important;
+          min-width: 0 !important;
+          transform: translateX(0);
+          background: var(--cm-drawer) !important;
+          border-right: 1px solid var(--cm-drawer-border);
+          box-shadow: 18px 0 55px rgba(0,0,0,.24);
+          transition: transform .24s ease, box-shadow .24s ease;
+          overflow: hidden;
+        }
+
+        .campusmate-shell .sidebar.sidebar-collapsed {
+          width: min(330px, 88vw) !important;
+          transform: translateX(-105%);
+          min-width: 0 !important;
+          border-right-color: transparent;
+          box-shadow: none;
+          overflow: hidden;
+        }
+
+        .campusmate-shell .main-panel {
+          width: 100% !important;
+          margin-left: 0 !important;
+          min-width: 0;
+        }
+
+        .campusmate-shell .mobile-menu {
+          display: inline-flex !important;
+        }
+
+        .campusmate-shell .topbar {
+          padding-left: clamp(16px, 3vw, 30px);
+          padding-right: clamp(16px, 3vw, 30px);
+          border-bottom: 1px solid rgba(255,255,255,.055);
+        }
+
+        .campusmate-shell .topbar-left > span:first-of-type {
+          font-weight: 650;
+          letter-spacing: -.01em;
+        }
+
+        .campusmate-shell .icon-button,
+        .campusmate-shell .attach-button {
+          transition: background .18s ease, border-color .18s ease, transform .18s ease;
+        }
+
+        .campusmate-shell .icon-button:hover,
+        .campusmate-shell .attach-button:hover {
+          transform: translateY(-1px);
+        }
+
+        .campusmate-shell .sidebar-top {
+          padding: 22px 18px 16px;
+        }
+
+        .campusmate-shell .new-chat {
+          margin-left: 18px;
+          margin-right: 18px;
+          width: calc(100% - 36px);
+          box-shadow: 0 8px 24px rgba(139,92,246,.12);
+        }
+
+        .campusmate-shell .search-box {
+          margin-left: 18px;
+          margin-right: 18px;
+        }
+
+        .campusmate-shell .side-section {
+          padding-left: 18px;
+          padding-right: 18px;
+        }
+
+        .campusmate-shell .section-label {
+          letter-spacing: .12em;
+          font-size: 10px;
+          opacity: .55;
+        }
+
+        .campusmate-shell .side-link {
+          border-radius: 10px;
+          transition: background .18s ease, color .18s ease, transform .18s ease;
+        }
+
+        .campusmate-shell .side-link:hover {
+          transform: translateX(2px);
+          background: rgba(255,255,255,.045);
+        }
+
+        .campusmate-shell .side-link.active {
+          background: var(--cm-accent-soft);
+        }
+
+        .campusmate-shell .message-row {
+          max-width: 920px;
+          margin-left: auto;
+          margin-right: auto;
+        }
+
+        .campusmate-shell .message-actions {
+          opacity: .72;
+          transition: opacity .18s ease;
+        }
+
+        .campusmate-shell .message-row:hover .message-actions {
+          opacity: 1;
+        }
+
+        .campusmate-shell .message-actions button {
+          border-radius: 7px;
+          transition: background .16s ease, color .16s ease;
+        }
+
+        .campusmate-shell .message-actions button:hover {
+          background: rgba(139,92,246,.10);
+          color: var(--cm-accent);
+        }
+
+        .campusmate-shell .welcome {
+          max-width: 820px;
+        }
+
+        .campusmate-shell .example-card {
+          transition: transform .18s ease, border-color .18s ease, background .18s ease;
+        }
+
+        .campusmate-shell .example-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(139,92,246,.28);
+          background: rgba(139,92,246,.055);
+        }
+
+        .campusmate-shell .composer {
+          border-color: rgba(255,255,255,.10);
+          box-shadow: 0 12px 40px rgba(0,0,0,.16);
+        }
+
+        @media (max-width: 700px) {
+          .campusmate-shell .sidebar {
+            width: min(310px, 86vw) !important;
+          }
+
+          .campusmate-shell .model-pill {
+            display: none;
+          }
+
+          .campusmate-shell .profile-pill {
+            padding: 0;
+            border: 0;
+            background: transparent;
+          }
+
+          .campusmate-shell .profile-pill {
+            font-size: 0;
+          }
+
+          .campusmate-shell .profile-pill .mini-avatar {
+            font-size: 13px;
+          }
+
+          .campusmate-shell .message-row {
+            max-width: none;
+          }
+
+          .campusmate-shell .message-actions {
+            opacity: 1;
+            flex-wrap: wrap;
+          }
+
+          .campusmate-shell .message-actions button {
+            min-height: 30px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .campusmate-shell *,
+          .campusmate-shell *::before,
+          .campusmate-shell *::after {
+            animation-duration: .01ms !important;
+            transition-duration: .01ms !important;
+          }
+        }
+      `}</style>
+
+      <AnimatePresence>
+        {sidebarOpen && (
+          <motion.button
+            type="button"
+            className="sidebar-backdrop"
+            aria-label="Close sidebar"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
       <aside
         className={cn(
           "sidebar",
@@ -1046,6 +1764,7 @@ const CampusMate = ({
                 now={now}
                 locked={switchLocked}
                 onOpen={openConversation}
+                onDelete={deleteConversation}
               />
             </div>
 
@@ -1103,6 +1822,48 @@ const CampusMate = ({
                 >
                   <Trash2 size={16} />
                   <span>Clear chat</span>
+                </button>
+              )}
+
+              {/*
+                Delete all conversations is a separate, heavier action. It is
+                confirmed explicitly and only clears chat history; long-term
+                memories are never touched.
+              */}
+              {confirmClearAll ? (
+                <div className="clear-confirm">
+                  <p>
+                    Delete all conversations? Long-term memories are kept.
+                    This cannot be undone.
+                  </p>
+
+                  <div className="clear-confirm-actions">
+                    <button
+                      className="clear-confirm-cancel"
+                      onClick={() => setConfirmClearAll(false)}
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      className="clear-confirm-accept"
+                      onClick={() => {
+                        setConfirmClearAll(false)
+                        clearAllChats()
+                      }}
+                    >
+                      Delete all
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  className="side-link"
+                  onClick={() => setConfirmClearAll(true)}
+                  disabled={switchLocked || conversations.length === 0}
+                >
+                  <Trash2 size={16} />
+                  <span>Delete all chats</span>
                 </button>
               )}
 
@@ -1537,6 +2298,84 @@ const CampusMate = ({
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {voiceModeOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 100,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "rgba(7, 7, 10, 0.92)",
+              backdropFilter: "blur(18px)",
+            }}
+          >
+            <div
+              style={{
+                width: "min(92vw, 430px)",
+                textAlign: "center",
+                color: "white",
+                padding: "32px 24px",
+              }}
+            >
+              <div
+                style={{
+                  width: 150,
+                  height: 150,
+                  margin: "0 auto 28px",
+                  borderRadius: "50%",
+                  background: "radial-gradient(circle at 35% 30%, #c4b5fd, #7c3aed 45%, #312e81 75%, #111827)",
+                  boxShadow: voiceStatus === "speaking"
+                    ? "0 0 70px rgba(139,92,246,.65)"
+                    : "0 0 40px rgba(139,92,246,.35)",
+                  transform: voiceStatus === "listening" ? "scale(1.04)" : "scale(1)",
+                  transition: "transform .25s ease, box-shadow .25s ease",
+                }}
+              />
+              <div style={{ fontSize: 25, fontWeight: 700, marginBottom: 8 }}>CampusMate Voice</div>
+              <div style={{ opacity: .72, fontSize: 15, minHeight: 22 }}>
+                {voiceStatus === "connecting" && "Connecting…"}
+                {voiceStatus === "listening" && "Listening…"}
+                {voiceStatus === "thinking" && "Thinking…"}
+                {voiceStatus === "speaking" && "Speaking…"}
+                {voiceStatus === "idle" && (voiceError ? "Voice session stopped" : "Ready")}
+              </div>
+              {voiceError && (
+                <div style={{ marginTop: 16, color: "#fca5a5", fontSize: 13, lineHeight: 1.5 }}>
+                  {voiceError}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={stopVoiceMode}
+                style={{
+                  marginTop: 30,
+                  width: 62,
+                  height: 62,
+                  borderRadius: "50%",
+                  border: "none",
+                  background: "#ef4444",
+                  color: "white",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  boxShadow: "0 10px 30px rgba(239,68,68,.35)",
+                }}
+                aria-label="Stop Voice Mode"
+              >
+                <X size={25} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <main className="main-panel">
         <header className="topbar">
           <div className="topbar-left">
@@ -1711,6 +2550,31 @@ const CampusMate = ({
                             {copiedIndex === index
                               ? "Copied"
                               : "Copy"}
+                          </button>
+
+                          <button
+                            onClick={() =>
+                              readAloud(message.content, index)
+                            }
+                            aria-label={
+                              readAloudIndex === index
+                                ? "Stop reading aloud"
+                                : "Read response aloud"
+                            }
+                            title={
+                              readAloudIndex === index
+                                ? "Stop reading aloud"
+                                : "Read aloud"
+                            }
+                          >
+                            {readAloudIndex === index ? (
+                              <VolumeX size={13} />
+                            ) : (
+                              <Volume2 size={13} />
+                            )}
+                            {readAloudIndex === index
+                              ? "Stop"
+                              : "Read aloud"}
                           </button>
 
                           <button
@@ -1946,6 +2810,17 @@ const CampusMate = ({
                 )}
               </div>
 
+              <button
+                type="button"
+                className="attach-button"
+                onClick={requestVoiceMode}
+                disabled={isProcessing}
+                aria-label="Start CampusMate Voice Mode"
+                title="CampusMate Voice Mode"
+              >
+                <Mic size={18} />
+              </button>
+
               <textarea
                 ref={composerInputRef}
                 value={input}
@@ -2010,3 +2885,5 @@ const CampusMate = ({
 
 export default CampusMate
 
+
+````

@@ -1,3 +1,4 @@
+import React from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ListChecks, X } from "lucide-react"
 
@@ -94,7 +95,7 @@ export function QuizFullscreen({
               : isActive
                 ? `${quiz.index + 1} / ${quiz.total}`
                 : quiz.phase === "generating"
-                  ? "…"
+                  ? "â€¦"
                   : ""}
           </span>
 
@@ -171,3 +172,5 @@ export function QuizFullscreen({
     </motion.div>
   )
 }
+
+

@@ -72,6 +72,12 @@ export type DeleteConversationSignal = {
   quizActive: boolean
 }
 
+/** Payload sent to Python when every conversation is deleted. */
+export type ClearAllConversationsSignal = {
+  id: string
+  quizActive: boolean
+}
+
 /**
  * Completion signal carrying which message indices belong to a quiz
  * generation round. Only the browser knows this, because only the browser
@@ -96,6 +102,7 @@ export type ConversationTriggerName =
   | "open_conversation"
   | "new_conversation"
   | "delete_conversation"
+  | "clear_all_conversations"
   | "submitted_prompt"
   | "persist_signal"
 
@@ -103,6 +110,7 @@ export type ConversationTriggerValue =
   | OpenConversationSignal
   | NewConversationSignal
   | DeleteConversationSignal
+  | ClearAllConversationsSignal
   | PersistSignal
   | {
       id: string

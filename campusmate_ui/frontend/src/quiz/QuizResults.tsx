@@ -1,3 +1,4 @@
+import React from "react"
 import { ArrowLeft, GraduationCap, RefreshCw, Target, Trophy, XCircle } from "lucide-react"
 
 import type { QuizAnswer, QuizQuestion } from "./types"
@@ -141,3 +142,5 @@ export function QuizResults({
     </div>
   )
 }
+
+

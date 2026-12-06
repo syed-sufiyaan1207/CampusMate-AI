@@ -1,3 +1,4 @@
+import React from "react"
 import {
   AlertTriangle,
   ArrowLeft,
@@ -277,3 +278,5 @@ export function QuizError({
     </div>
   )
 }
+
+

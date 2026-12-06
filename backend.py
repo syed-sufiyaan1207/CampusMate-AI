@@ -7,10 +7,14 @@ from google.genai import types
 
 from knowledge_base import KNOWLEDGE_BASE
 
+# Benchmarked against the live model list on 2026-12-06. The flash-lite
+# family returned the first streamed token in ~0.5-1.0s; the full flash models
+# timed out for this project. ``flash-lite-latest`` tracks the newest supported
+# low-latency model, with the pinned 3.5 and 2.5 releases as fallbacks.
 MODEL_NAMES = [
+    "gemini-flash-lite-latest",
     "gemini-3.5-flash-lite",
-    "gemini-3.6-flash",
-    "gemini-3.8-flash",
+    "gemini-2.5-flash-lite",
 ]
 REQUEST_TIMEOUT_MS = 30000
 

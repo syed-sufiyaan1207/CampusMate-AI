@@ -93,6 +93,17 @@ button { border: 0; }
 .history-item-title { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .history-item-meta { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; min-width:0; }
 .history-item-preview { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:.8; }
+
+/* Per-row delete. Kept out of the main row button so the row stays a single
+   clickable target, and revealed on hover/focus (always visible on touch). */
+.history-item { padding-right:34px; }
+.history-delete { position:absolute; top:7px; right:5px; width:24px; height:24px; border-radius:7px; display:grid; place-items:center; color:var(--muted); background:transparent; opacity:0; cursor:pointer; transition:opacity .15s ease, background .15s ease, color .15s ease; }
+.history-row:hover .history-delete, .history-row:focus-within .history-delete { opacity:1; }
+.history-delete:hover { background:rgba(239,68,68,.14); color:#ef4444; }
+.history-delete:disabled { opacity:.25; cursor:not-allowed; }
+.history-confirm { margin:2px 0 6px; padding:9px; border:1px solid rgba(239,68,68,.35); border-radius:9px; background:rgba(239,68,68,.08); }
+.history-confirm p { margin:0 0 8px; color:var(--text); font-size:12px; line-height:1.45; }
+@media (hover: none) { .history-delete { opacity:.75; } }
 .history-skeleton { display:flex; flex-direction:column; gap:6px; padding:9px 10px; }
 .history-skeleton-line { display:block; height:9px; border-radius:5px; background:var(--panel-2); }
 .history-skeleton-line.short { width:55%; }
@@ -186,9 +197,9 @@ button { border: 0; }
 
 .code-block { overflow:auto; padding:12px; margin:10px 0; border:1px solid var(--line); border-radius:10px; background:#05070b; color:#e7edf7; font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; text-align:left; }
 .light .code-block { background:#10131a; }
-.message-actions { display:flex; gap:4px; margin-top:8px; }
-.message-actions button { display:flex; align-items:center; gap:5px; color:var(--muted); background:transparent; padding:4px 6px; border-radius:6px; cursor:pointer; font-size:12px; }
-.message-actions button:hover { color:var(--text); background:var(--panel-2); }
+.message-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.message-actions button { display:inline-flex; align-items:center; justify-content:center; gap:6px; color:var(--muted); background:transparent; border:1px solid transparent; padding:6px 9px; border-radius:8px; cursor:pointer; font-size:12px; line-height:1; white-space:nowrap; transition:background .18s ease, color .18s ease, border-color .18s ease; }
+.message-actions button:hover { color:var(--text); background:var(--panel-2); border-color:var(--line); }
 
 .composer-zone { width:min(900px, calc(100% - 48px)); margin:0 auto; padding:0 0 15px; }
 .composer { border:1px solid var(--line); border-radius:16px; background:rgba(18,21,29,.88); box-shadow:0 18px 60px rgba(0,0,0,.18); backdrop-filter:blur(18px); overflow:visible; }
@@ -203,8 +214,32 @@ button { border: 0; }
 .disclaimer { text-align:center; color:var(--muted); opacity:.7; font-size:10px; margin:7px 0 0; }
 
 @media (max-width: 760px) {
-  .sidebar { position:absolute; z-index:20; height:100%; box-shadow:var(--shadow); }
-  .sidebar-collapsed { transform:translateX(-100%); width:268px; }
+  .campusmate-shell {
+    height: var(--cm-visual-vh, 100dvh);
+    min-height: 0;
+  }
+
+  .main-panel {
+    min-height: 0;
+  }
+
+  .sidebar {
+    position:absolute;
+    z-index:20;
+    height:100%;
+    width:240px;
+    flex-basis:240px;
+    max-width:82vw;
+    padding:12px 10px;
+    box-shadow:var(--shadow);
+  }
+
+  .sidebar-collapsed {
+    transform:translateX(-100%);
+    width:240px;
+    flex-basis:240px;
+  }
+
   .mobile-menu { display:grid; }
   .topbar { padding:0 10px; }
   .profile-pill { font-size:0; }
@@ -213,6 +248,30 @@ button { border: 0; }
   .welcome h1 { font-size:38px; }
   .example-grid { grid-template-columns:1fr; }
   .message-content { max-width:84%; }
+
+  .chat-area {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  .composer-zone {
+    flex: 0 0 auto;
+    padding-bottom: max(15px, env(safe-area-inset-bottom));
+  }
+
+  .composer {
+    position: relative;
+    z-index: 5;
+  }
+
+  .composer-top {
+    min-width: 0;
+  }
+
+  .composer textarea {
+    min-width: 0;
+    -webkit-appearance: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
