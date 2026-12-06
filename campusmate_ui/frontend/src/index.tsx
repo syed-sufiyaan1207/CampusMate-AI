@@ -1,4 +1,4 @@
-import {
+﻿import {
   FrontendRenderer,
   FrontendRendererArgs,
 } from "@streamlit/component-v2-lib"
@@ -8,9 +8,28 @@ import CampusMate, {
   CampusMateDataShape,
   CampusMateStateShape,
 } from "./CampusMate"
-import "./styles.css"
+// Import CSS as an inline string so the component can inject it before first
+// render. This prevents a flash of unstyled content when JS mounts before the
+// separate stylesheet link is applied by the Streamlit component host.
+import styles from "./styles.css?inline"
 
 const reactRoots = new WeakMap<HTMLElement, Root>()
+let stylesInjected = false
+
+function ensureStyles() {
+  if (stylesInjected) return
+  if (typeof document === "undefined") return
+  const existing = document.querySelector("style[data-campusmate-ui]")
+  if (existing) {
+    stylesInjected = true
+    return
+  }
+  const style = document.createElement("style")
+  style.setAttribute("data-campusmate-ui", "true")
+  style.textContent = styles as string
+  document.head.appendChild(style)
+  stylesInjected = true
+}
 
 const CampusMateRoot: FrontendRenderer<
   CampusMateStateShape,
@@ -25,7 +44,9 @@ const CampusMateRoot: FrontendRenderer<
     setTriggerValue,
   } = args
 
-  const rootElement = parentElement.querySelector(".react-root")
+  ensureStyles()
+
+  const rootElement = parentElement.querySelector(".react-root") as HTMLElement | null
 
   if (!rootElement) {
     throw new Error("CampusMate: .react-root element not found")

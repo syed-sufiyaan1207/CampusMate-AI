@@ -12,6 +12,7 @@ import {
   GraduationCap,
   Image,
   ListChecks,
+  LogOut,
   Menu,
   Mic,
   Moon,
@@ -85,6 +86,7 @@ export type CampusMateStateShape = {
   open_conversation: { id: string; quizActive: boolean } | null
   delete_conversation: { id: string; quizActive: boolean } | null
   clear_all_conversations: { id: string; quizActive: boolean } | null
+  sign_out_requested: string | null
   persist_signal: {
     id: string
     quizInternalIndices: number[]
@@ -745,111 +747,132 @@ const CampusMate = ({
           }))
         }
 
+        // Serialize frame handling so async Blob decoding cannot reorder messages.
+        // The queue is per-connection (local to this socket) and failures are
+        // contained so one bad frame does not block later frames.
+        let voiceMessageQueue: Promise<void> = Promise.resolve()
         socket.onmessage = (event) => {
-          try {
-            const message = JSON.parse(event.data)
+          voiceMessageQueue = voiceMessageQueue
+            .then(async () => {
+              let raw = event.data
+              if (raw instanceof Blob) {
+                raw = await raw.text()
+              } else if (raw instanceof ArrayBuffer) {
+                raw = new TextDecoder().decode(raw)
+              }
+              const message = JSON.parse(raw as string)
 
-            if (message.setupComplete) {
-              voiceSetupCompleteRef.current = true
-              setVoiceStatus("thinking")
+              if (message.setupComplete) {
+                voiceSetupCompleteRef.current = true
+                setVoiceStatus("thinking")
 
-              // Use an explicit clientContent turn for the bootstrap.
-              // realtimeInput is a continuous stream and does not explicitly
-              // end the turn; waiting for turnComplete there can deadlock the
-              // session before the microphone is enabled.
-              voiceSocketRef.current?.send(JSON.stringify({
-                clientContent: {
-                  turns: [{
-                    role: "user",
-                    parts: [{
-                      text: "Say a brief friendly hello to the user.",
+                // Use an explicit clientContent turn for the bootstrap.
+                // realtimeInput is a continuous stream and does not explicitly
+                // end the turn; waiting for turnComplete there can deadlock the
+                // session before the microphone is enabled.
+                voiceSocketRef.current?.send(JSON.stringify({
+                  clientContent: {
+                    turns: [{
+                      role: "user",
+                      parts: [{
+                        text: "Say a brief friendly hello to the user.",
+                      }],
                     }],
-                  }],
-                  turnComplete: true,
-                },
-              }))
-              return
-            }
+                    turnComplete: true,
+                  },
+                }))
+                return
+              }
 
-            const serverContent = message.serverContent
+              const serverContent = message.serverContent
 
-            if (serverContent?.interrupted) {
-              clearVoicePlayback(
-                voicePlaybackContextRef.current,
-                voicePlaybackSourcesRef.current,
-              )
-              voicePlaybackCursorRef.current = 0
-              setVoiceStatus("listening")
-              return
-            }
-
-            if (serverContent?.modelTurn?.parts) {
-              for (const part of serverContent.modelTurn.parts) {
-                const audioData = part?.inlineData?.data
-                if (!audioData) continue
-
-                const bytes = base64ToBytes(audioData)
-                const sampleCount = Math.floor(bytes.byteLength / 2)
-                if (sampleCount <= 0) continue
-
-                const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2)
-                const audioBuffer = voicePlaybackContextRef.current?.createBuffer(
-                  1,
-                  sampleCount,
-                  24000,
+              if (serverContent?.interrupted) {
+                clearVoicePlayback(
+                  voicePlaybackContextRef.current,
+                  voicePlaybackSourcesRef.current,
                 )
-                if (!audioBuffer) continue
+                voicePlaybackCursorRef.current = 0
+                setVoiceStatus("listening")
+                return
+              }
 
-                const channelData = audioBuffer.getChannelData(0)
-                for (let i = 0; i < sampleCount; i += 1) {
-                  channelData[i] = view.getInt16(i * 2, true) / 32768
-                }
+              if (serverContent?.modelTurn?.parts) {
+                for (const part of serverContent.modelTurn.parts) {
+                  const audioData = part?.inlineData?.data
+                  if (!audioData) continue
 
-                const playbackContext = voicePlaybackContextRef.current
-                if (!playbackContext) continue
+                  const bytes = base64ToBytes(audioData)
+                  const sampleCount = Math.floor(bytes.byteLength / 2)
+                  if (sampleCount <= 0) continue
 
-                const source = playbackContext.createBufferSource()
-                source.buffer = audioBuffer
-                source.connect(playbackContext.destination)
-                voicePlaybackSourcesRef.current.add(source)
+                  const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2)
+                  const audioBuffer = voicePlaybackContextRef.current?.createBuffer(
+                    1,
+                    sampleCount,
+                    24000,
+                  )
+                  if (!audioBuffer) continue
 
-                const now = playbackContext.currentTime
-                const startAt = Math.max(now + 0.02, voicePlaybackCursorRef.current)
-                source.start(startAt)
-                voicePlaybackCursorRef.current = startAt + audioBuffer.duration
-                setVoiceStatus("speaking")
+                  const channelData = audioBuffer.getChannelData(0)
+                  for (let i = 0; i < sampleCount; i += 1) {
+                    channelData[i] = view.getInt16(i * 2, true) / 32768
+                  }
 
-                source.onended = () => {
-                  voicePlaybackSourcesRef.current.delete(source)
-                  try {
-                    source.disconnect()
-                  } catch {}
+                  const playbackContext = voicePlaybackContextRef.current
+                  if (!playbackContext) continue
+
+                  const source = playbackContext.createBufferSource()
+                  source.buffer = audioBuffer
+                  source.connect(playbackContext.destination)
+                  voicePlaybackSourcesRef.current.add(source)
+
+                  const now = playbackContext.currentTime
+                  const startAt = Math.max(now + 0.02, voicePlaybackCursorRef.current)
+                  source.start(startAt)
+                  voicePlaybackCursorRef.current = startAt + audioBuffer.duration
+                  setVoiceStatus("speaking")
+
+                  source.onended = () => {
+                    voicePlaybackSourcesRef.current.delete(source)
+                    try {
+                      source.disconnect()
+                    } catch {}
+                  }
                 }
               }
-            }
 
-            if (serverContent?.inputTranscription) {
-              setVoiceStatus("thinking")
-            }
+              if (serverContent?.inputTranscription) {
+                setVoiceStatus("thinking")
+              }
 
-            if (serverContent?.turnComplete) {
-              voiceReadyForMicRef.current = true
-              setVoiceStatus("listening")
-            }
+              if (serverContent?.turnComplete) {
+                voiceReadyForMicRef.current = true
+                setVoiceStatus("listening")
+              }
 
-            if (message.setupComplete) {
-              setVoiceStatus("listening")
-            }
+              if (message.setupComplete) {
+                setVoiceStatus("listening")
+              }
 
-            if (message.error) {
-              setVoiceError(
-                message.error.message || "Gemini Live returned an error.",
-              )
-              setVoiceStatus("idle")
-            }
-          } catch {
-            // Ignore malformed frames; the socket close handler reports real errors.
-          }
+              if (message.error) {
+                setVoiceError(
+                  message.error.message || "Gemini Live returned an error.",
+                )
+                setVoiceStatus("idle")
+              }
+            })
+            .catch((err) => {
+              // Do not log tokens/keys/audio/user content; log only safe context.
+              const frameType = event.data instanceof Blob
+                ? "blob"
+                : event.data instanceof ArrayBuffer
+                  ? "arraybuffer"
+                  : typeof event.data
+              console.warn("CampusMate voice: dropped malformed/unhandled frame", {
+                frameType,
+                error: err instanceof Error ? err.message : String(err),
+              })
+            })
         }
 
         socket.onerror = (event) => {
@@ -1236,6 +1259,11 @@ const CampusMate = ({
     setAttachedFile(null)
     quiz.clearRequests()
     clearAllConversations()
+  }
+
+  const requestSignOut = () => {
+    // Handled by the Python host (clears session-scoped state then st.logout()).
+    setTriggerValue("sign_out_requested", `${Date.now()}`)
   }
 
   const copyText = async (text: string, index: number) => {
@@ -1874,6 +1902,16 @@ const CampusMate = ({
                 <Settings2 size={16} />
                 <span>Settings</span>
               </button>
+
+              <button
+                className="side-link sign-out-link"
+                onClick={requestSignOut}
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut size={16} />
+                <span>Sign out</span>
+              </button>
             </div>
           </>
         )}
@@ -2415,6 +2453,15 @@ const CampusMate = ({
             >
               <span className="mini-avatar">S</span>
               {profileName}
+            </button>
+
+            <button
+              className="icon-button"
+              onClick={requestSignOut}
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut size={17} />
             </button>
           </div>
         </header>

@@ -900,6 +900,12 @@ def campusmate_chat():
     delete_requested = trigger("delete_conversation")
     clear_requested = trigger("clear_requested")
     clear_all_requested = trigger("clear_all_conversations")
+    sign_out_requested = trigger("sign_out_requested")
+
+    if sign_out_requested:
+        # Match the explicit sign-out button: clear state before provider redirect.
+        st.session_state.clear()
+        st.logout()
 
     lifecycle_blocked = _is_streaming()
     quiz_live = any(
